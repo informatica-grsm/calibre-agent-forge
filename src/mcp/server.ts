@@ -4,7 +4,7 @@ import { and, asc, desc, eq, exists, inArray, isNull, notExists, sql } from "dri
 import { z } from "zod";
 import { db } from "@/db";
 import { activities, activityAssignees, columns, EVIDENCE_TYPES, events, idempotencyKeys, PHASES, PRIORITIES, projects, runs, user, type Phase } from "@/db/schema";
-import { listProjects, createActivity, createSubtask, getBoard } from "@/core/board";
+import { listProjects, createActivity, createProject, createSubtask, getBoard, setActivityDueDate, updateActivity } from "@/core/board";
 import { DomainError, isAdminOrAbove, seesEverything } from "@/core/permissions";
 import type { AgentContext } from "@/core/tokens";
 import { addComment, addEvidence, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, transition } from "@/core/workflow";
@@ -61,6 +61,24 @@ async function resolveProject(ctx: AgentContext, ref: string) {
   if (!visible.some((v) => v.id === p.id)) throw new DomainError("NOT_FOUND", `Proyecto «${ref}» no encontrado o sin acceso`, "list_projects");
   return p;
 }
+
+/** Correos → usuarios activos. Falla con UNKNOWN_USER si alguno no existe (nada se asigna a medias). */
+async function resolveUsers(emails: string[]) {
+  const wanted = [...new Set(emails.map((e) => e.trim().toLowerCase()))];
+  if (!wanted.length) return [];
+  const people = await db
+    .select({ id: user.id, email: user.email })
+    .from(user)
+    .where(and(inArray(sql`lower(${user.email})`, wanted), eq(user.active, true)));
+  const missing = wanted.filter((e) => !people.some((x) => x.email.toLowerCase() === e));
+  if (missing.length) throw new DomainError("UNKNOWN_USER", `No hay usuarios activos con: ${missing.join(", ")}`, "list_users");
+  return people;
+}
+
+const dueAtField = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)), "Fecha no válida; usa el formato 2026-12-31")
+  .describe("Fecha límite, p. ej. 2026-12-31");
 
 function assertProject(ctx: AgentContext, projectId: string) {
   if (ctx.projectIds && !ctx.projectIds.includes(projectId))
@@ -195,6 +213,8 @@ export function buildMcpServer(ctx: AgentContext) {
         projects: list.map((p) => ({ key: p.key, name: p.name })),
         canReview: isAdminOrAbove(ctx.actor),
         canCreateActivities: isAdminOrAbove(ctx.actor),
+        canCreateProjects: isAdminOrAbove(ctx.actor) && !ctx.projectIds,
+        canListUsers: isAdminOrAbove(ctx.actor),
         canCreateSubtasks: ctx.actor.role !== "VIEWER",
       };
     },
@@ -209,6 +229,23 @@ export function buildMcpServer(ctx: AgentContext) {
         .filter((p) => !ctx.projectIds || ctx.projectIds.includes(p.id))
         .map((p) => ({ key: p.key, name: p.name, description: p.description, byPhase: p.byPhase })),
     }),
+  );
+
+  /* list_users */
+  tool(
+    "list_users",
+    {
+      title: "Listar usuarios",
+      description: "Personas activas con su nombre, correo y rol. Úsalo para obtener los correos que piden create_activity, update_activity y create_project. Solo si el responsable de este agente es Admin o Super Admin.",
+      scope: "read",
+      readOnly: true,
+      input: {},
+    },
+    async () => {
+      if (!isAdminOrAbove(ctx.actor)) throw new DomainError("FORBIDDEN", "Solo Admin o Super Admin pueden listar usuarios");
+      const rows = await db.select({ name: user.name, email: user.email, role: user.role }).from(user).where(eq(user.active, true)).orderBy(asc(user.name));
+      return { count: rows.length, users: rows.map((u) => ({ ...u, canBeAssigned: u.role !== "VIEWER" })) };
+    },
   );
 
   /* list_activities */
@@ -462,6 +499,7 @@ export function buildMcpServer(ctx: AgentContext) {
         description: z.string().max(10000).optional(),
         acceptance_criteria: z.string().max(10000).optional(),
         priority: z.enum(PRIORITIES).optional(),
+        due_at: dueAtField.optional(),
         idempotency_key: idemKey,
       },
     },
@@ -471,10 +509,27 @@ export function buildMcpServer(ctx: AgentContext) {
         const sub = await createSubtask(
           ctx.actor,
           parentId,
-          { title: a.title, description: a.description, acceptanceCriteria: a.acceptance_criteria, priority: a.priority },
+          { title: a.title, description: a.description, acceptanceCriteria: a.acceptance_criteria, priority: a.priority, dueAt: a.due_at },
           { via: "mcp", agentId: ctx.agent.id },
         );
         return { ok: true, activity: sub.ref, phase: "INICIO" };
+      }),
+  );
+
+  /* set_due_date */
+  tool(
+    "set_due_date",
+    {
+      title: "Fijar fecha límite",
+      description: "Pone o cambia la fecha límite de una actividad (due_at: null la quita). La puede fijar quien la tiene asignada o un Admin; no hace falta ser Admin.",
+      scope: "work",
+      input: { activity: z.string().describe(ACTIVITY_REF), due_at: dueAtField.nullable(), idempotency_key: idemKey },
+    },
+    async (a) =>
+      idempotent(ctx, "set_due_date", a.idempotency_key, async () => {
+        const id = await resolveActivity(ctx, a.activity);
+        await setActivityDueDate(ctx.actor, id, a.due_at);
+        return { ok: true, activity: a.activity, due_at: a.due_at };
       }),
   );
 
@@ -483,7 +538,7 @@ export function buildMcpServer(ctx: AgentContext) {
     "create_activity",
     {
       title: "Crear actividad",
-      description: "Crea una actividad nueva en INICIO. Solo si el responsable de este agente es Admin o Super Admin (para dividir trabajo propio usa create_subtask).",
+      description: "Crea una actividad nueva en INICIO. Solo si el responsable de este agente es Admin o Super Admin (para dividir trabajo propio usa create_subtask). Los correos de los asignados salen de list_users.",
       scope: "work",
       input: {
         project: z.string().describe("Clave del proyecto, p. ej. WEB"),
@@ -491,6 +546,7 @@ export function buildMcpServer(ctx: AgentContext) {
         description: z.string().max(10000).optional(),
         acceptance_criteria: z.string().max(10000).optional(),
         priority: z.enum(PRIORITIES).optional(),
+        due_at: dueAtField.optional(),
         assignee_emails: z.array(z.string().email()).max(20).optional().describe("Correos de las personas asignadas"),
         idempotency_key: idemKey,
       },
@@ -498,17 +554,86 @@ export function buildMcpServer(ctx: AgentContext) {
     async (a) =>
       idempotent(ctx, "create_activity", a.idempotency_key, async () => {
         const p = await resolveProject(ctx, a.project);
-        const emails = (a.assignee_emails ?? []).map((e) => e.toLowerCase());
-        const people = emails.length ? await db.select({ id: user.id, email: user.email }).from(user).where(and(inArray(user.email, emails), eq(user.active, true))) : [];
-        const missing = emails.filter((e) => !people.some((x) => x.email.toLowerCase() === e));
-        if (missing.length) throw new DomainError("UNKNOWN_USER", `No hay usuarios activos con: ${missing.join(", ")}`);
+        const people = await resolveUsers(a.assignee_emails ?? []);
         const act = await createActivity(
           ctx.actor,
           p.id,
-          { title: a.title, description: a.description, acceptanceCriteria: a.acceptance_criteria, priority: a.priority, assigneeIds: people.map((x) => x.id) },
+          { title: a.title, description: a.description, acceptanceCriteria: a.acceptance_criteria, priority: a.priority, dueAt: a.due_at, assigneeIds: people.map((x) => x.id) },
           { via: "mcp", agentId: ctx.agent.id },
         );
         return { ok: true, activity: act.ref, phase: "INICIO" };
+      }),
+  );
+
+  /* update_activity */
+  tool(
+    "update_activity",
+    {
+      title: "Editar actividad",
+      description:
+        "Edita una actividad existente: solo cambia los campos que envías, el resto se conserva. due_at: null quita la fecha límite; assignee_emails reemplaza a todos los asignados. Solo si el responsable de este agente es Admin o Super Admin.",
+      scope: "work",
+      input: {
+        activity: z.string().describe(ACTIVITY_REF),
+        title: z.string().min(3).max(200).optional(),
+        description: z.string().max(10000).optional(),
+        acceptance_criteria: z.string().max(10000).optional(),
+        priority: z.enum(PRIORITIES).optional(),
+        due_at: dueAtField.nullable().optional(),
+        assignee_emails: z.array(z.string().email()).max(20).optional().describe("Reemplaza la lista completa de asignados"),
+        idempotency_key: idemKey,
+      },
+    },
+    async (a) =>
+      idempotent(ctx, "update_activity", a.idempotency_key, async () => {
+        const id = await resolveActivity(ctx, a.activity);
+        const [cur] = await db.select().from(activities).where(eq(activities.id, id));
+        const assigneeIds =
+          a.assignee_emails === undefined
+            ? (await db.select({ userId: activityAssignees.userId }).from(activityAssignees).where(eq(activityAssignees.activityId, id))).map((x) => x.userId)
+            : (await resolveUsers(a.assignee_emails)).map((x) => x.id);
+        await updateActivity(ctx.actor, id, {
+          title: a.title ?? cur.title,
+          description: a.description ?? cur.description,
+          acceptanceCriteria: a.acceptance_criteria ?? cur.acceptanceCriteria,
+          priority: a.priority ?? cur.priority,
+          dueAt: a.due_at === undefined ? (cur.dueAt ? cur.dueAt.toISOString() : null) : a.due_at,
+          assigneeIds,
+        });
+        return { ok: true, activity: a.activity };
+      }),
+  );
+
+  /* create_project */
+  tool(
+    "create_project",
+    {
+      title: "Crear proyecto",
+      description:
+        "Crea un proyecto con sus columnas por defecto (Inicio, Proceso, Revisión, Terminado). Solo si el responsable de este agente es Admin o Super Admin y el token no está limitado a proyectos. Sin owner_email, el encargado es el responsable de este agente. Los correos salen de list_users.",
+      scope: "work",
+      input: {
+        key: z.string().describe("Clave corta, 2-10 caracteres, letras y números, empieza por letra. P. ej. WEB"),
+        name: z.string().min(2).max(120),
+        description: z.string().max(2000).optional(),
+        owner_email: z.string().email().optional().describe("Correo del encargado del proyecto"),
+        member_emails: z.array(z.string().email()).max(50).optional().describe("Correos de las personas asignadas al proyecto"),
+        idempotency_key: idemKey,
+      },
+    },
+    async (a) =>
+      idempotent(ctx, "create_project", a.idempotency_key, async () => {
+        if (ctx.projectIds) throw new DomainError("TOKEN_PROJECT", "Este token está limitado a proyectos y no puede crear proyectos nuevos", "whoami");
+        const [owner] = a.owner_email ? await resolveUsers([a.owner_email]) : [{ id: ctx.actor.id }];
+        const members = await resolveUsers(a.member_emails ?? []);
+        const p = await createProject(ctx.actor, {
+          key: a.key,
+          name: a.name,
+          description: a.description,
+          ownerId: owner.id,
+          memberIds: members.map((m) => m.id),
+        });
+        return { ok: true, project: p.key, name: p.name, next_step: `create_activity con project="${p.key}"` };
       }),
   );
 

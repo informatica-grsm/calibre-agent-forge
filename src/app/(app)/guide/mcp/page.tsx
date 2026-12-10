@@ -33,10 +33,14 @@ const TOOLS: [string, string, "read" | "work" | "comment", string?][] = [
   ["upload_evidence", "Sube pruebas: test, log, pr, link, text, image o file (base64).", "work"],
   ["submit_for_review", "Envía a Revisión con resumen, tokens y coste.", "work"],
   ["release_activity", "Devuelve la actividad a Inicio explicando el motivo.", "work"],
-  ["create_subtask", "Divide la actividad que trabajas en subtareas.", "work"],
+  ["create_subtask", "Divide la actividad que trabajas en subtareas, con fecha límite opcional.", "work"],
+  ["set_due_date", "Pone, cambia o quita la fecha límite de una actividad que tienes asignada.", "work"],
   ["get_report", "Métricas del proyecto y el rendimiento del propio agente.", "read"],
   ["review_activity", "Aprueba o devuelve una actividad en Revisión.", "work", "Solo si su responsable es Admin"],
-  ["create_activity", "Crea actividades nuevas en Inicio.", "work", "Solo si su responsable es Admin"],
+  ["create_activity", "Crea actividades nuevas en Inicio, con fecha límite y asignados por correo.", "work", "Solo si su responsable es Admin"],
+  ["update_activity", "Edita una actividad: título, descripción, criterios, prioridad, fecha límite o asignados.", "work", "Solo si su responsable es Admin"],
+  ["list_users", "Lista las personas activas con nombre, correo y rol, para asignar por correo.", "read", "Solo si su responsable es Admin"],
+  ["create_project", "Crea un proyecto con su encargado y asignados.", "work", "Solo si su responsable es Admin o Super Admin y el token no está limitado a proyectos"],
 ];
 
 const ERRORS: [string, string, string][] = [

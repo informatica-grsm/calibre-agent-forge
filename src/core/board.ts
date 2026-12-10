@@ -337,7 +337,7 @@ export async function createActivity(
 export async function createSubtask(
   actor: Actor,
   parentId: string,
-  input: { title: string; description?: string; acceptanceCriteria?: string; priority?: (typeof PRIORITIES)[number] },
+  input: { title: string; description?: string; acceptanceCriteria?: string; priority?: (typeof PRIORITIES)[number]; dueAt?: string | null },
   opts: { via?: "web" | "mcp"; agentId?: string | null } = {},
 ) {
   if (actor.role === "VIEWER") throw new DomainError("FORBIDDEN", "El Visor no puede crear subtareas");
@@ -353,6 +353,27 @@ export async function createSubtask(
     { ...input, priority: input.priority ?? parent.priority, parentId, assigneeIds: assignees.length ? assignees : [actor.id] },
     { ...opts, skipRoleCheck: true },
   );
+}
+
+/**
+ * Fecha límite de una actividad. A diferencia de editar la actividad (solo Admin),
+ * también puede fijarla quien la tiene asignada. `null` la quita.
+ */
+export async function setActivityDueDate(actor: Actor, activityId: string, dueAt: string | null) {
+  if (actor.role === "VIEWER") throw new DomainError("FORBIDDEN", "El Visor no puede cambiar la fecha límite");
+  const date = dueAt ? new Date(dueAt) : null;
+  if (date && Number.isNaN(date.getTime())) throw new DomainError("INVALID_INPUT", "Fecha límite no válida");
+  const [a] = await db.select({ id: activities.id, projectId: activities.projectId }).from(activities).where(eq(activities.id, activityId));
+  if (!a) throw new DomainError("NOT_FOUND", "Actividad no encontrada");
+  if (!isAdminOrAbove(actor)) {
+    const [mine] = await db
+      .select({ id: activityAssignees.userId })
+      .from(activityAssignees)
+      .where(and(eq(activityAssignees.activityId, activityId), eq(activityAssignees.userId, actor.id)));
+    if (!mine) throw new DomainError("FORBIDDEN", "Solo los asignados de la actividad o un Admin pueden cambiar la fecha límite");
+  }
+  await db.update(activities).set({ dueAt: date, updatedAt: new Date() }).where(eq(activities.id, activityId));
+  await db.insert(events).values({ projectId: a.projectId, activityId, actorUserId: actor.id, type: "activity.updated", payload: { dueAt: date ? date.toISOString() : null } });
 }
 
 export async function updateActivity(actor: Actor, activityId: string, input: z.input<typeof activityInput>) {

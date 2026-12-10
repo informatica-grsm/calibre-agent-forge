@@ -157,7 +157,7 @@ bearer_token_env_var = "KANBAN_TOKEN"
 
 Otros clientes (OpenCode, MiniMax, Hermes): servidor HTTP con la URL y la cabecera `Authorization`. Si solo aceptan stdio, usa `npx mcp-remote https://tu-dominio/api/mcp --header "Authorization: Bearer kbn_..."`.
 
-**Herramientas:** `whoami`, `list_projects`, `list_activities`, `get_next_activity`, `get_activity`, `claim_activity`, `heartbeat`, `add_comment`, `upload_evidence`, `submit_for_review`, `release_activity`, `review_activity` (solo Admin), `create_subtask`, `create_activity` (solo Admin), `get_report`.
+**Herramientas:** `whoami`, `list_projects`, `list_activities`, `get_next_activity`, `get_activity`, `claim_activity`, `heartbeat`, `add_comment`, `upload_evidence`, `submit_for_review`, `release_activity`, `review_activity` (solo Admin), `create_subtask` (con `due_at` opcional), `set_due_date` (asignados o Admin), `create_activity` (solo Admin, con `due_at` y `assignee_emails`), `update_activity` (solo Admin), `list_users` (solo Admin: nombre, correo y rol), `create_project` (solo Admin o Super Admin), `get_report`.
 **Recursos:** `activity://WEB-12`, `project://WEB/board`. **Prompt:** `work_on_next_task` (flujo completo).
 
 Reglas para los agentes:
