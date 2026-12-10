@@ -9,7 +9,7 @@ S4 (COMPLETO-3/4): “los archivados que no se vean en la vista prinecipal”. E
 S5 (delivery): “usas el mcp para hacer tus movicmientos dejando evidencia comentarios y terminas pushenado todo porfa”. Record changes/proof in both activities and keep the unrelated installer candidate untouched.
 
 ## Tasks
-- T1 — S1–S5 — Inline implementation with shared schema/action seams; independent verification completed at source level. Local behavior checks passed; delivery verification pending.
+- T1 — S1–S5 — Inline implementation with shared schema/action seams; commits `eb969a3`, `93720c2`. Independent source verification, local behavior checks and native review passed; push pending.
 
 ## Log
 - L1: “mejor coluciona esas dos actividades ultimas que te di eliminacion de agentes y la edicion  y eliminacion de usuarios paginado tambien para agentes y usuaiors con buscador y fiultotrs en los doos para mejora sin malograr el diseño y lo responsive”
@@ -19,3 +19,5 @@ S5 (delivery): “usas el mcp para hacer tus movicmientos dejando evidencia come
 - RED: focused directory helper tests failed with the helper absent. GREEN: four tests passed for archive default, search escaping, pagination and strict edit validation.
 - Isolated PostgreSQL: migration and integration assertions passed for permission rejection, deletion and archive, saved name/email, session invalidation, attribution, archived filters and pagination. The sandboxed PostgreSQL shutdown initially timed out; the test passed using a temporary loopback instance with an allowlisted process environment.
 - Focused ESLint, generated Next route types, typecheck, and diff whitespace check passed. Independent static verification found a historical project-transfer recipient edge case; fixed it and passed the targeted recheck and regression fixture. Independent runtime and visual browser checks were not performed.
+- COMPLETO-3 and COMPLETO-4 moved to REVISION with evidence and comments. One coherent change, including generated migration metadata. Native assessment was raised from medium to high because administration can permanently remove records.
+- Native review 4-lens finding R1-001/R3-001: agent status and its audit event were separately committed. RED reproduced partial update when the audit insert was rejected; correction commit `93720c2` locks the row and saves both in one transaction. Isolated PostgreSQL GREEN confirmed rollback and audit-history archiving. Final result approved and exact acknowledgement burned; same evidence posted to both Calibre activities.
