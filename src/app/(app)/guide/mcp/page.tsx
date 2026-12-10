@@ -208,11 +208,25 @@ export default async function McpGuidePage() {
                 content: (
                   <>
                     <p className="text-sm">
-                      Añade el servidor a <Mono>~/.codex/config.toml</Mono> y guarda el token en una variable de entorno:
+                      Abre <Mono>~/.codex/config.toml</Mono> en macOS o <Mono>%USERPROFILE%\.codex\config.toml</Mono> en Windows.
+                      Si ya existe <Mono>[mcp_servers.calibre]</Mono>, reemplaza esa sección en lugar de duplicarla.
                     </p>
-                    <Code label="~/.codex/config.toml" code={`[mcp_servers.calibre]\nurl = "${url}"\nbearer_token_env_var = "CALIBRE_TOKEN"`} />
-                    <Code label="terminal (PowerShell)" code={`$env:CALIBRE_TOKEN = "${TOKEN}"`} />
-                    <Code label="terminal (bash / zsh)" code={`export CALIBRE_TOKEN="${TOKEN}"`} />
+                    <Code label="config.toml" code={`[mcp_servers.calibre]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${TOKEN}" }`} />
+                    <p className="text-sm">
+                      Sustituye <Mono>{TOKEN}</Mono> por tu token de Calibre. Cierra Codex por completo, vuelve a abrirlo y
+                      pídele que ejecute <Mono>whoami</Mono> de Calibre. Si devuelve tu agente y tus proyectos, la conexión funciona.
+                    </p>
+                    <p className="text-sm">
+                      Esta opción guarda el token en texto plano. No compartas ni subas el archivo a Git. Si prefieres no
+                      guardar el token en el archivo, usa la alternativa de variable de entorno.
+                    </p>
+                    <details className="space-y-2 text-sm">
+                      <summary>Alternativa: variable de entorno</summary>
+                      <p>Usa esta sección en lugar de la anterior. La variable debe estar disponible para el proceso que inicia Codex.</p>
+                      <Code label="config.toml" code={`[mcp_servers.calibre]\nurl = "${url}"\nbearer_token_env_var = "CALIBRE_TOKEN"`} />
+                      <Code label="terminal (PowerShell)" code={`$env:CALIBRE_TOKEN = "${TOKEN}"`} />
+                      <Code label="terminal (bash / zsh)" code={`export CALIBRE_TOKEN="${TOKEN}"`} />
+                    </details>
                   </>
                 ),
               },
