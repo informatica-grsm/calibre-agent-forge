@@ -110,7 +110,14 @@ export async function placeInColumn(tx: Tx, activityId: string, toColumnId: stri
 
 /* ───────────────────────── Reordenar (misma fase) ───────────────────────── */
 
-export async function reorderActivity(actor: Actor, activityId: string, toColumnId: string, index: number, via: Via = "web") {
+export async function reorderActivity(
+  actor: Actor,
+  activityId: string,
+  toColumnId: string,
+  index: number,
+  via: Via = "web",
+  actorAgentId: string | null = null,
+) {
   return db.transaction(async (tx) => {
     const { activity, column: from, isAssignee } = await loadActivityAccess(actor, activityId, tx);
     const [to] = await tx.select().from(columns).where(eq(columns.id, toColumnId));
@@ -129,6 +136,7 @@ export async function reorderActivity(actor: Actor, activityId: string, toColumn
         projectId: activity.projectId,
         activityId,
         actorUserId: actor.id,
+        actorAgentId,
         via,
         type: "activity.column_changed",
         fromColumnId: from.id,
@@ -136,6 +144,7 @@ export async function reorderActivity(actor: Actor, activityId: string, toColumn
         fromPhase: from.phase,
         toPhase: to.phase,
       });
+    return { from: from.name, to: to.name, moved: to.id !== from.id };
   });
 }
 

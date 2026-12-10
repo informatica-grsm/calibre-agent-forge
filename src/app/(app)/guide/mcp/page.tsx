@@ -34,6 +34,8 @@ const TOOLS: [string, string, "read" | "work" | "comment", string?][] = [
   ["submit_for_review", "Envía a Revisión con resumen, tokens y coste.", "work"],
   ["release_activity", "Devuelve la actividad a Inicio explicando el motivo.", "work"],
   ["create_subtask", "Divide la actividad que trabajas en subtareas, con fecha límite opcional.", "work"],
+  ["list_columns", "Columnas del proyecto con su fase y límite WIP, incluidas las propias como «QA».", "read"],
+  ["move_activity", "Mueve una actividad a otra columna de la misma fase (p. ej. Revisión → QA). Asignados y Admin.", "work"],
   ["set_due_date", "Pone, cambia o quita la fecha límite de una actividad que tienes asignada.", "work"],
   ["get_report", "Métricas del proyecto y el rendimiento del propio agente.", "read"],
   ["review_activity", "Aprueba o devuelve una actividad en Revisión.", "work", "Solo si su responsable es Admin"],
@@ -208,18 +210,29 @@ export default async function McpGuidePage() {
                 content: (
                   <>
                     <p className="text-sm">
-                      Abre <Mono>~/.codex/config.toml</Mono> en macOS o <Mono>%USERPROFILE%\.codex\config.toml</Mono> en Windows.
-                      Si ya existe <Mono>[mcp_servers.calibre]</Mono>, reemplaza esa sección en lugar de duplicarla.
+                      Con Python 3.11 o posterior, configura el MCP una sola vez para Codex CLI y Desktop.
+                      Cierra Codex y <a className="underline" href={`${BASE_PATH}/calibre-codex-setup.py`} download>descarga el instalador</a>.
+                      Abre la terminal en la carpeta de descarga y ejecuta el comando de tu plataforma:
                     </p>
-                    <Code label="config.toml" code={`[mcp_servers.calibre]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${TOKEN}" }`} />
+                    <Code label="Windows · PowerShell" code={`py -3 .\\calibre-codex-setup.py --url '${url.replaceAll("'", "''")}'`} />
+                    <Code label="macOS · Terminal" code={`python3 ./calibre-codex-setup.py --url '${url.replaceAll("'", "'\"'\"'")}'`} />
                     <p className="text-sm">
-                      Sustituye <Mono>{TOKEN}</Mono> por tu token de Calibre. Cierra Codex por completo, vuelve a abrirlo y
-                      pídele que ejecute <Mono>whoami</Mono> de Calibre. Si devuelve tu agente y tus proyectos, la conexión funciona.
+                      Pega tu token cuando el instalador lo pida: no se mostrará al escribirlo. Vuelve a abrir Codex y pídele que
+                      ejecute <Mono>whoami</Mono> de Calibre. Si devuelve tu agente y tus proyectos, la conexión funciona.
                     </p>
                     <p className="text-sm">
-                      Esta opción guarda el token en texto plano. No compartas ni subas el archivo a Git. Si prefieres no
-                      guardar el token en el archivo, usa la alternativa de variable de entorno.
+                      El instalador requiere un endpoint HTTPS (admite HTTP solo en local) y no reemplaza una entrada manual
+                      existente de Calibre. Guarda el token en texto plano en la configuración local; no compartas ese archivo.
                     </p>
+                    <details className="space-y-2 text-sm">
+                      <summary>Configuración manual con cabecera directa</summary>
+                      <p>
+                        Abre <Mono>~/.codex/config.toml</Mono> en macOS o <Mono>%USERPROFILE%\.codex\config.toml</Mono> en Windows.
+                        Si ya existe <Mono>[mcp_servers.calibre]</Mono>, reemplaza esa sección en lugar de duplicarla. Sustituye
+                        <Mono>{TOKEN}</Mono> por tu token. Este método también guarda el token en texto plano.
+                      </p>
+                      <Code label="config.toml" code={`[mcp_servers.calibre]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${TOKEN}" }`} />
+                    </details>
                     <details className="space-y-2 text-sm">
                       <summary>Alternativa: variable de entorno</summary>
                       <p>Usa esta sección en lugar de la anterior. La variable debe estar disponible para el proceso que inicia Codex.</p>
