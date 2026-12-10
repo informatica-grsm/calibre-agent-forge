@@ -6,11 +6,16 @@ import { MobileDock, Nav } from "@/components/nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LiveIndicator, LiveProvider } from "@/components/live";
 import { CommandPalette, PaletteButton } from "@/components/command-palette";
+import { listProjects } from "@/core/board";
+import { listMyRunning } from "@/core/dashboard";
+import { WhereAmI } from "@/components/where-am-i";
 import { VersionBadge } from "@/components/version-badge";
 import { signOutAction } from "../actions";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const actor = await requireActor();
+  // Datos del widget «¿Dónde estoy?»: proyectos visibles (liviano) y mis ejecuciones en Proceso, cargados en servidor; LiveProvider refresca al haber cambios.
+  const [visibleProjects, myRunning] = await Promise.all([listProjects(actor), listMyRunning(actor)]);
   const primary = [
     { href: "/", label: "Panel" },
     { href: "/projects", label: "Proyectos" },
@@ -68,6 +73,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     </div>
     <MobileDock items={primary} extra={extra} user={{ name: actor.name, role: ROLE_LABEL[actor.role], initials }} />
     <CommandPalette nav={[...items, { href: "/profile", label: "Mi perfil" }]} />
+    <WhereAmI projects={visibleProjects.map((p) => ({ id: p.id, key: p.key, name: p.name }))} running={myRunning} userId={actor.id} />
     </LiveProvider>
   );
 }

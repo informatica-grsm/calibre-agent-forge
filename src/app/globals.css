@@ -241,6 +241,16 @@ body {
 .anim-spin-slow { animation: spin-slow 40s linear infinite; transform-origin: center; }
 .anim-spin-rev { animation: spin-slow 28s linear infinite reverse; transform-origin: center; }
 
+/* Martillito del widget «¿Dónde estoy?»: golpeteo corto pivotando en la base del mango (se apaga con reduced-motion) */
+@keyframes hammer-tap {
+  0%, 100% { transform: rotate(0deg); }
+  18% { transform: rotate(-16deg); }
+  34% { transform: rotate(3deg); }
+  50% { transform: rotate(-11deg); }
+  66% { transform: rotate(0deg); }
+}
+.anim-hammer { animation: hammer-tap 1.5s ease-in-out infinite; transform-box: fill-box; transform-origin: 85% 88%; }
+
 /* Esqueletos de carga: placa con un brillo que la recorre (se apaga con reduced-motion) */
 .skeleton {
   position: relative;

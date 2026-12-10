@@ -138,6 +138,28 @@ export async function getDashboard(actor: Actor) {
   return { byPhase, reviewQueue, running, returned, overdue, stuck, unassigned, mine, recentEvents, stuckHours: STUCK_HOURS };
 }
 
+/** Mis ejecuciones en curso (responsable = actor): lo que el widget «¿Dónde estoy?» muestra como «Ahora en Proceso». */
+export async function listMyRunning(actor: Actor) {
+  return db
+    .select({
+      id: activities.id,
+      number: activities.number,
+      title: activities.title,
+      phase: columns.phase,
+      projectId: projects.id,
+      projectKey: projects.key,
+    })
+    .from(runs)
+    .innerJoin(activities, eq(activities.id, runs.activityId))
+    .innerJoin(columns, eq(columns.id, activities.columnId))
+    .innerJoin(projects, eq(projects.id, activities.projectId))
+    .where(and(visibleActivities(actor), eq(runs.status, "running"), eq(runs.userId, actor.id)))
+    .orderBy(asc(runs.startedAt))
+    .limit(20);
+}
+
+export type MyRunning = Awaited<ReturnType<typeof listMyRunning>>[number];
+
 export type Dashboard = Awaited<ReturnType<typeof getDashboard>>;
 
 /* ───────────────────────── Feed de actividad paginado ───────────────────────── */

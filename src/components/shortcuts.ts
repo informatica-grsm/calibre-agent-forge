@@ -6,5 +6,6 @@ export const SHORTCUTS: [string, string][] = [
   ["L", "Alternar tablero / lista"],
   ["Espacio + flechas", "Mover una tarjeta con el teclado"],
   ["Esc", "Cerrar panel o diálogo"],
+  ["g + w", "¿Dónde estoy? (widget flotante)"],
 ];
 
