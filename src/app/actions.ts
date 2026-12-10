@@ -170,6 +170,11 @@ export async function setAgentActiveAction(agentId: string, active: boolean) {
   return run(() => agentsCore.setAgentActive(actor, agentId, active), "/agents");
 }
 
+export async function removeAgentAction(agentId: string) {
+  const actor = await requireActor();
+  return run(() => agentsCore.removeAgent(actor, agentId), "/agents");
+}
+
 /* ── Tokens MCP ── */
 
 export type TokenState = { error?: string; secret?: string } | undefined;
@@ -236,6 +241,22 @@ export async function deactivateUserAction(userId: string, input: { assignTo: st
 export async function updateUserAction(userId: string, patch: { role?: Role; active?: boolean }) {
   const actor = await requireActor();
   return run(() => users.updateUser(actor, userId, patch), "/users");
+}
+
+export async function updateUserDetailsAction(userId: string, details: { name: string; email: string }) {
+  const actor = await requireActor();
+  return run(async () => {
+    await users.updateUserDetails(actor, userId, details);
+    revalidatePath("/agents");
+  }, "/users");
+}
+
+export async function removeUserAction(userId: string) {
+  const actor = await requireActor();
+  return run(async () => {
+    await offboarding.removeUser(actor, userId);
+    revalidatePath("/", "layout");
+  }, "/users");
 }
 
 /** Datos que necesita el diálogo de transición (agentes disponibles y evidencias de la ejecución actual). */

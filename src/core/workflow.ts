@@ -163,6 +163,8 @@ export type TransitionInput = z.input<typeof transitionInput>;
 export async function transition(actor: Actor, activityId: string, raw: TransitionInput, via: Via = "web", actorAgentId: string | null = null) {
   const input = transitionInput.parse(raw);
   return db.transaction(async (tx) => {
+    const [principal] = await tx.select({ active: user.active }).from(user).where(eq(user.id, actor.id)).for("key share");
+    if (!principal?.active) throw new DomainError("FORBIDDEN", "La cuenta está desactivada");
     // Bloquea la fila para evitar que dos actores (o agentes) hagan la misma transición a la vez.
     await tx.select({ id: activities.id }).from(activities).where(eq(activities.id, activityId)).for("update");
     const { activity, column: from, isAssignee, projectKey } = await loadActivityAccess(actor, activityId, tx);
@@ -196,7 +198,7 @@ export async function transition(actor: Actor, activityId: string, raw: Transiti
         // Por MCP el agente es siempre el del token.
         if (actorAgentId) input.agentId = actorAgentId;
         if (input.agentId) {
-          const [ag] = await tx.select().from(agents).where(eq(agents.id, input.agentId));
+          const [ag] = await tx.select().from(agents).where(eq(agents.id, input.agentId)).for("key share");
           if (!ag || !ag.active) throw new DomainError("BAD_AGENT", "Agente no encontrado o inactivo");
           if (ag.ownerUserId !== actor.id && !isAdminOrAbove(actor))
             throw new DomainError("FORBIDDEN", "Solo puedes usar agentes de los que eres responsable");

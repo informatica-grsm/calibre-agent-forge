@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -41,12 +42,13 @@ export const user = pgTable("user", {
   // Rol global de la aplicación. Better Auth lo expone como campo adicional (no editable por el usuario).
   role: text("role").$type<Role>().notNull().default("WORKER"),
   active: boolean("active").notNull().default(true),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   // Clave inicial o restablecida por un administrador: debe cambiarse al entrar.
   mustChangePassword: boolean("must_change_password").notNull().default(false),
   passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [check("user_archived_is_inactive", sql`${t.archivedAt} is null or not ${t.active}`)]);
 
 export const session = pgTable("session", {
   id: text("id").primaryKey(),
@@ -206,8 +208,9 @@ export const agents = pgTable("agents", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   active: boolean("active").notNull().default(true),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [check("agent_archived_is_inactive", sql`${t.archivedAt} is null or not ${t.active}`)]);
 
 export const RUN_STATUSES = ["running", "submitted", "approved", "rejected", "released"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];

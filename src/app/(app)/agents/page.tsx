@@ -1,23 +1,27 @@
 import Link from "next/link";
-import { isNotNull, sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { runs } from "@/db/schema";
+import { AGENT_KINDS, runs } from "@/db/schema";
 import { requireActor } from "@/core/session";
-import { listAgents } from "@/core/agents";
+import { listAgentDirectory } from "@/core/agents";
 import { listAssignableUsers, listProjects } from "@/core/board";
 import { listTokens } from "@/core/tokens";
 import { TokenManager } from "./token-manager";
 import { isAdminOrAbove } from "@/core/permissions";
 import { EmptyState, Gear, Screws } from "@/components/ui";
-import { AgentToggle, CreateAgentForm } from "./agent-controls";
+import { AgentRemoveButton, AgentToggle, CreateAgentForm } from "./agent-controls";
 import { getDashboard } from "@/core/dashboard";
 import { RunningList } from "@/components/running-list";
+import { DirectoryFilters, DirectoryPagination } from "@/components/directory-controls";
+import { parseDirectoryQuery } from "@/lib/admin-directories";
 
-export default async function AgentsPage() {
+export default async function AgentsPage({ searchParams }: PageProps<"/agents">) {
   const actor = await requireActor();
-  const [list, dash, projectList] = await Promise.all([listAgents(actor), getDashboard(actor), listProjects(actor)]);
+  const query = parseDirectoryQuery(await searchParams, AGENT_KINDS);
+  const [directory, dash, projectList] = await Promise.all([listAgentDirectory(actor, query), getDashboard(actor), listProjects(actor)]);
+  const list = directory.rows;
   const canManage = (ownerId: string) => actor.role !== "VIEWER" && (isAdminOrAbove(actor) || ownerId === actor.id);
-  const tokenRows = await listTokens(list.filter((a) => canManage(a.ownerUserId)).map((a) => a.id));
+  const tokenRows = await listTokens(list.filter((a) => !a.archivedAt && canManage(a.ownerUserId)).map((a) => a.id));
   const people = isAdminOrAbove(actor) ? await listAssignableUsers() : [{ id: actor.id, name: actor.name }];
 
   // Métricas básicas por agente (los reportes completos llegan en la fase 5).
@@ -33,7 +37,7 @@ export default async function AgentsPage() {
           cost: sql<string>`coalesce(sum(${runs.costUsd}), 0)`,
         })
         .from(runs)
-        .where(isNotNull(runs.agentId))
+        .where(inArray(runs.agentId, list.map((a) => a.id)))
         .groupBy(runs.agentId)
     : [];
 
@@ -61,8 +65,10 @@ export default async function AgentsPage() {
         <RunningList runs={dash.running} />
       </section>
 
+      <DirectoryFilters query={query} placeholder="Nombre, modelo o responsable" typeLabel="Tipo de agente"
+        types={AGENT_KINDS.map((value) => ({ value, label: value === "other" ? "Otro" : value }))} />
       {list.length === 0 ? (
-        <EmptyState title="Sin agentes registrados">Registra Codex, Claude, OpenCode, MiniMax, Hermes u otros para trazar quién ejecuta cada actividad.</EmptyState>
+        <EmptyState title="No se encontraron agentes">Prueba otra búsqueda o cambia los filtros.</EmptyState>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((a) => {
@@ -80,7 +86,7 @@ export default async function AgentsPage() {
                       {a.defaultModel ? ` · ${a.defaultModel}` : ""}
                     </p>
                   </div>
-                  {(isAdminOrAbove(actor) || a.ownerUserId === actor.id) && actor.role !== "VIEWER" && <AgentToggle id={a.id} active={a.active} />}
+                  {a.archivedAt ? <span className="engraved">Archivado</span> : canManage(a.ownerUserId) && <AgentToggle id={a.id} active={a.active} />}
                 </div>
                 <dl className="mt-4 grid grid-cols-4 gap-2 border-t border-line-soft pt-3 font-mono">
                   <Stat label="Ejec." value={s?.total ?? 0} />
@@ -88,18 +94,21 @@ export default async function AgentsPage() {
                   <Stat label="1ª aprob." value={reviewed ? `${Math.round(((s?.approved ?? 0) / reviewed) * 100)}%` : "—"} />
                   <Stat label="Coste" value={`$${Number(s?.cost ?? 0).toFixed(2)}`} />
                 </dl>
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <p className="text-xs text-ink-3">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="min-w-0 break-words text-xs text-ink-3">
                     Responsable: {a.ownerName} · {Number(s?.tokens ?? 0).toLocaleString("es")} tokens
                   </p>
-                  {canManage(a.ownerUserId) && (
-                    <TokenManager
-                      agentId={a.id}
-                      agentName={a.name}
-                      tokens={tokenRows.filter((t) => t.agentId === a.id)}
-                      projects={projectList.map((p) => ({ id: p.id, key: p.key, name: p.name }))}
-                      canManage
-                    />
+                  {!a.archivedAt && canManage(a.ownerUserId) && (
+                    <div className="flex flex-wrap gap-2">
+                      <TokenManager
+                        agentId={a.id}
+                        agentName={a.name}
+                        tokens={tokenRows.filter((t) => t.agentId === a.id)}
+                        projects={projectList.map((p) => ({ id: p.id, key: p.key, name: p.name }))}
+                        canManage
+                      />
+                      <AgentRemoveButton id={a.id} name={a.name} />
+                    </div>
                   )}
                 </div>
               </li>
@@ -107,6 +116,7 @@ export default async function AgentsPage() {
           })}
         </ul>
       )}
+      <DirectoryPagination pathname="/agents" query={query} page={directory.page} pages={directory.pages} total={directory.total} />
     </div>
   );
 }

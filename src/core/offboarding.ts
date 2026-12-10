@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { activities, activityAssignees, agents, apiTokens, columns, comments, events, projectMembers, projects, runs, user, type Phase } from "@/db/schema";
+import { activities, activityAssignees, agents, apiTokens, columns, comments, events, evidences, projectMembers, projects, runs, session, user, type Phase } from "@/db/schema";
 import { assert, can, DomainError, type Actor } from "./permissions";
 import { phaseColumn, placeInColumn } from "./workflow";
 
@@ -95,13 +95,21 @@ export const handoverInput = z.object({
 });
 
 export async function deactivateWithHandover(actor: Actor, userId: string, raw: z.input<typeof handoverInput>) {
+  return offboardUser(actor, userId, raw, false);
+}
+
+export async function removeUser(actor: Actor, userId: string) {
+  await offboardUser(actor, z.string().min(1).max(128).parse(userId), { assignTo: null, agentsTo: null, projectsTo: null }, true);
+}
+
+async function offboardUser(actor: Actor, userId: string, raw: z.input<typeof handoverInput>, remove: boolean) {
   assert(can.manageUsers(actor), "Solo el Super Admin gestiona usuarios");
   if (userId === actor.id) throw new DomainError("SELF_LOCKOUT", "No puedes desactivarte a ti mismo");
   const input = handoverInput.parse(raw);
 
   const [target] = await db.select().from(user).where(eq(user.id, userId));
   if (!target) throw new DomainError("NOT_FOUND", "Usuario no encontrado");
-  if (!target.active) throw new DomainError("ALREADY_INACTIVE", `${target.name} ya está desactivado`);
+  if (!target.active && !remove) throw new DomainError("ALREADY_INACTIVE", `${target.name} ya está desactivado`);
 
   // Los receptores deben existir, estar activos y no ser el propio usuario.
   const receivers = [input.assignTo, input.agentsTo, input.projectsTo].filter((x): x is string => !!x);
@@ -118,9 +126,45 @@ export async function deactivateWithHandover(actor: Actor, userId: string, raw: 
 
   return db.transaction(async (tx) => {
     // Bloquea la fila para que dos desactivaciones simultáneas no se pisen.
-    const [locked] = await tx.select({ active: user.active }).from(user).where(eq(user.id, userId)).for("update");
-    if (!locked?.active) throw new DomainError("ALREADY_INACTIVE", `${target.name} ya está desactivado`);
-    await tx.update(user).set({ active: false, updatedAt: new Date() }).where(eq(user.id, userId));
+    const lockedUsers = await tx.select().from(user).where(inArray(user.id, [actor.id, userId])).orderBy(asc(user.id)).for("update");
+    const lockedActor = lockedUsers.find((row) => row.id === actor.id);
+    assert(lockedActor?.active === true && lockedActor.role === "SUPER_ADMIN");
+    const locked = lockedUsers.find((row) => row.id === userId);
+    if (!locked) throw new DomainError("NOT_FOUND", "Usuario no encontrado");
+    if (locked.archivedAt) throw new DomainError("ARCHIVED", "El usuario ya está archivado");
+    if (!locked.active && !remove) throw new DomainError("ALREADY_INACTIVE", `${target.name} ya está desactivado`);
+    if (remove) {
+      const [pending] = await tx.select({ id: runs.id }).from(runs).where(and(eq(runs.userId, userId), eq(runs.status, "submitted"))).limit(1);
+      if (pending) throw new DomainError("USER_BUSY", "Resuelve las ejecuciones en revisión antes de eliminar el usuario");
+      const { rows: [history] } = await tx.execute<{ found: boolean }>(sql`
+        select exists(select 1 from ${projects} where ${projects.ownerId} = ${userId})
+            or exists(select 1 from ${projectMembers} where ${projectMembers.userId} = ${userId})
+            or exists(select 1 from ${activities} where ${activities.createdById} = ${userId})
+            or exists(select 1 from ${activityAssignees} where ${activityAssignees.userId} = ${userId})
+            or exists(select 1 from ${agents} where ${agents.ownerUserId} = ${userId})
+            or exists(select 1 from ${runs} where ${runs.userId} = ${userId})
+            or exists(select 1 from ${comments} where ${comments.authorUserId} = ${userId})
+            or exists(select 1 from ${evidences} where ${evidences.createdByUserId} = ${userId})
+            or exists(select 1 from ${apiTokens} where ${apiTokens.createdById} = ${userId})
+            or exists(select 1 from ${events} where ${events.actorUserId} = ${userId}
+              or ${events.payload}->>'userId' = ${userId}
+              or ${events.payload}->>'fromUserId' = ${userId} or ${events.payload}->>'toUserId' = ${userId}
+              or ${events.payload}->'memberIds' @> ${JSON.stringify([userId])}::jsonb
+              or ${events.payload}->'assigneeIds' @> ${JSON.stringify([userId])}::jsonb
+              or ${events.payload}#>>'{assignTo,id}' = ${userId}
+              or ${events.payload}#>>'{agentsTo,id}' = ${userId}
+              or ${events.payload}->>'projectsTo' = ${userId}
+              or ${events.payload}#>>'{projectsTo,id}' = ${userId}) as found
+      `);
+      if (!history.found) {
+        await tx.delete(user).where(eq(user.id, userId));
+        await tx.insert(events).values({ actorUserId: actor.id, type: "user.deleted", payload: { userId } });
+        return { interrupted: 0, reassigned: 0, unassigned: 0, agentsMoved: 0, agentsDisabled: 0, tokensRevoked: 0, projectsMoved: 0 };
+      }
+    }
+    const now = new Date();
+    await tx.update(user).set({ active: false, updatedAt: now, ...(remove ? { archivedAt: now } : {}) }).where(eq(user.id, userId));
+    if (remove) await tx.delete(session).where(eq(session.userId, userId));
 
     const result = { interrupted: [] as string[], reassigned: [] as string[], unassigned: [] as string[], agentsMoved: 0, agentsDisabled: 0, tokensRevoked: 0, projectsMoved: 0 };
 
@@ -213,7 +257,7 @@ export async function deactivateWithHandover(actor: Actor, userId: string, raw: 
     // 5) Registro del traspaso completo.
     await tx.insert(events).values({
       actorUserId: actor.id,
-      type: "user.deactivated",
+      type: remove ? "user.archived" : "user.deactivated",
       payload: {
         userId,
         userName: target.name,

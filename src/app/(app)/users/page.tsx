@@ -3,12 +3,16 @@ import { requireActor } from "@/core/session";
 import { can } from "@/core/permissions";
 import { listUsers } from "@/core/users";
 import { ROLE_LABEL } from "@/components/ui";
+import { ROLES } from "@/db/schema";
+import { DirectoryFilters, DirectoryPagination } from "@/components/directory-controls";
+import { parseDirectoryQuery } from "@/lib/admin-directories";
 import { CreateUserForm, UserRow } from "./user-controls";
 
-export default async function UsersPage() {
+export default async function UsersPage({ searchParams }: PageProps<"/users">) {
   const actor = await requireActor();
   if (!can.manageUsers(actor)) notFound();
-  const users = await listUsers(actor);
+  const query = parseDirectoryQuery(await searchParams, ROLES);
+  const directory = await listUsers(actor, query);
 
   return (
     <div className="space-y-6">
@@ -20,6 +24,8 @@ export default async function UsersPage() {
         <CreateUserForm />
       </div>
 
+      <DirectoryFilters query={query} placeholder="Nombre o correo" typeLabel="Rol"
+        types={ROLES.map((value) => ({ value, label: ROLE_LABEL[value] }))} />
       <div className="plate overflow-x-auto">
         <table className="w-full text-sm">
           <caption className="sr-only">Usuarios del sistema</caption>
@@ -33,12 +39,14 @@ export default async function UsersPage() {
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
-              <UserRow key={u.id} user={{ ...u, lastSeenAt: u.lastSeenAt ? new Date(u.lastSeenAt).toISOString() : null }} isSelf={u.id === actor.id} />
+            {directory.rows.map((u) => (
+              <UserRow key={u.id} user={{ ...u, archivedAt: !!u.archivedAt, lastSeenAt: u.lastSeenAt ? new Date(u.lastSeenAt).toISOString() : null }} isSelf={u.id === actor.id} />
             ))}
+            {!directory.rows.length && <tr><td colSpan={5} className="p-4 text-ink-2">No se encontraron usuarios. Prueba otra búsqueda o cambia los filtros.</td></tr>}
           </tbody>
         </table>
       </div>
+      <DirectoryPagination pathname="/users" query={query} page={directory.page} pages={directory.pages} total={directory.total} />
 
       <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         {(

@@ -50,6 +50,13 @@
       "when": 1796919183443,
       "tag": "0006_password_flags",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796935204765,
+      "tag": "0007_admin_directories",
+      "breakpoints": true
     }
   ]
 }

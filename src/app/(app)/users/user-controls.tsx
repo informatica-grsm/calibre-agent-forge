@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { type ActionState, createUserAction, resetPasswordAction, updateUserAction } from "@/app/actions";
+import { type ActionState, createUserAction, removeUserAction, resetPasswordAction, updateUserAction, updateUserDetailsAction } from "@/app/actions";
 import { ROLES, type Role } from "@/db/schema";
 import { Modal } from "@/components/modal";
 import { DeactivateButton } from "./deactivate-dialog";
 import { ROLE_LABEL } from "@/components/ui";
+import { RemoveDirectoryButton } from "@/components/remove-directory-button";
 
 /** Clave temporal en el navegador (la definitiva la elige la persona al entrar). */
 function tempPassword() {
@@ -71,11 +72,40 @@ export function CreateUserForm() {
   );
 }
 
+function EditUserButton({ id, name, email }: { id: string; name: string; email: string }) {
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string>();
+  return <>
+    <button className="btn h-8 text-xs" onClick={() => { setError(undefined); setOpen(true); }}>Editar</button>
+    <Modal open={open} onClose={() => { if (!pending) setOpen(false); }} title={`Editar a ${name}`}>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        start(async () => {
+          const result = await updateUserDetailsAction(id, { name: String(data.get("name")), email: String(data.get("email")) });
+          if (result?.ok) setOpen(false);
+          else setError(result?.error ?? "No se pudo guardar");
+        });
+      }}>
+        <label className="block"><span className="label">Nombre</span><input name="name" className="field" defaultValue={name} minLength={2} maxLength={80} required /></label>
+        <label className="block"><span className="label">Correo</span><input name="email" type="email" className="field" defaultValue={email} maxLength={254} required /></label>
+        <p className="text-xs text-ink-3">Si cambias el correo, se cierran las sesiones del usuario y deberá entrar con el nuevo correo.</p>
+        {error && <p role="alert" className="text-sm text-ruby">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>
+          <button className="btn btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</button>
+        </div>
+      </form>
+    </Modal>
+  </>;
+}
+
 export function UserRow({
   user,
   isSelf,
 }: {
-  user: { id: string; name: string; email: string; role: Role; active: boolean; mustChangePassword: boolean; lastSeenAt: string | null };
+  user: { id: string; name: string; email: string; role: Role; active: boolean; archivedAt: boolean; mustChangePassword: boolean; lastSeenAt: string | null };
   isSelf: boolean;
 }) {
   const [reset, setReset] = useState<{ open: boolean; password?: string; error?: string }>({ open: false });
@@ -106,7 +136,7 @@ export function UserRow({
         <select
           aria-label={`Rol de ${user.name}`}
           value={user.role}
-          disabled={pending || isSelf}
+          disabled={pending || isSelf || user.archivedAt}
           onChange={(e) => update({ role: e.target.value as Role })}
           className="field w-40 py-1.5"
         >
@@ -118,7 +148,7 @@ export function UserRow({
         </select>
       </td>
       <td className="px-4 py-3 text-xs">
-        {user.mustChangePassword ? (
+        {user.archivedAt ? <span className="engraved">Archivado</span> : user.mustChangePassword ? (
           <span className="rounded-full border border-warn/50 px-2 py-0.5 text-warn">Clave temporal</span>
         ) : user.lastSeenAt ? (
           <span className="text-ink-2" suppressHydrationWarning>
@@ -129,7 +159,8 @@ export function UserRow({
         )}
       </td>
       <td className="px-4 py-3">
-        <div className="flex flex-wrap justify-end gap-2">
+        {!user.archivedAt && <div className="flex flex-wrap justify-end gap-2">
+          <EditUserButton id={user.id} name={user.name} email={user.email} />
           <button className="btn h-8 text-xs" disabled={pending || isSelf} onClick={() => setReset({ open: true })} title={isSelf ? "Cambia tu clave desde tu perfil" : undefined}>
             Restablecer clave
           </button>
@@ -140,7 +171,12 @@ export function UserRow({
               Reactivar
             </button>
           )}
-        </div>
+          {!isSelf && <RemoveDirectoryButton
+            name={user.name}
+            details="Si se archiva, se cerrarán sus sesiones y se aplicará el traspaso sin perder el trabajo registrado."
+            onRemoveAction={() => removeUserAction(user.id)}
+          />}
+        </div>}
         <Modal open={reset.open} onClose={() => setReset({ open: false })} title={reset.password ? "Clave temporal generada" : `Restablecer la clave de ${user.name}`}>
           {reset.password ? (
             <div className="space-y-4">

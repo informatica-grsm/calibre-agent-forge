@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { type ActionState, createAgentAction, setAgentActiveAction } from "@/app/actions";
+import { type ActionState, createAgentAction, removeAgentAction, setAgentActiveAction } from "@/app/actions";
 import { AGENT_KINDS } from "@/db/schema";
 import { Modal } from "@/components/modal";
+import { RemoveDirectoryButton } from "@/components/remove-directory-button";
 
 const KIND_LABEL: Record<(typeof AGENT_KINDS)[number], string> = {
   codex: "Codex",
@@ -79,4 +80,8 @@ export function AgentToggle({ id, active }: { id: string; active: boolean }) {
       {active ? "Desactivar" : "Activar"}
     </button>
   );
+}
+
+export function AgentRemoveButton({ id, name }: { id: string; name: string }) {
+  return <RemoveDirectoryButton name={name} onRemoveAction={() => removeAgentAction(id)} />;
 }

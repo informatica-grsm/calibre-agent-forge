@@ -1,27 +1,40 @@
 import "server-only";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, ilike, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/db";
-import { account, activities, activityAssignees, agents, columns, events, ROLES, session, user } from "@/db/schema";
+import { account, activities, activityAssignees, agents, columns, events, ROLES, session, user, type Role } from "@/db/schema";
+import { DIRECTORY_PAGE_SIZE, directoryPage, directorySearch, userDetailsInput, type DirectoryQuery } from "@/lib/admin-directories";
 import { assert, can, DomainError, type Actor } from "./permissions";
 
-export async function listUsers(actor: Actor) {
+export async function listUsers(actor: Actor, query: DirectoryQuery<Role>) {
   assert(can.manageUsers(actor));
-  return db
+  const pattern = directorySearch(query.q);
+  const where = and(
+    query.status === "archived" ? isNotNull(user.archivedAt) : isNull(user.archivedAt),
+    query.status === "active" || query.status === "inactive" ? eq(user.active, query.status === "active") : undefined,
+    query.type ? eq(user.role, query.type) : undefined,
+    query.q ? or(ilike(user.name, pattern), ilike(user.email, pattern)) : undefined,
+  );
+  const [{ total }] = await db.select({ total: count() }).from(user).where(where);
+  const page = directoryPage(query.page, total);
+  const rows = await db
     .select({
       id: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
       active: user.active,
+      archivedAt: user.archivedAt,
       mustChangePassword: user.mustChangePassword,
       createdAt: user.createdAt,
       lastSeenAt: sql<Date | null>`(select max(${session.updatedAt}) from ${session} where ${session.userId} = ${user.id})`,
     })
     .from(user)
-    .orderBy(asc(user.name));
+    .where(where)
+    .orderBy(asc(user.name), asc(user.id)).limit(DIRECTORY_PAGE_SIZE).offset(page.offset);
+  return { ...page, total, rows };
 }
 
 export const userInput = z.object({
@@ -47,21 +60,54 @@ export async function createUser(actor: Actor, input: z.input<typeof userInput>)
 
 export async function updateUser(actor: Actor, userId: string, patch: { role?: (typeof ROLES)[number]; active?: boolean }) {
   assert(can.manageUsers(actor), "Solo el Super Admin gestiona usuarios");
+  patch = z.strictObject({ role: z.enum(ROLES).optional(), active: z.boolean().optional() }).parse(patch);
+  const [target] = await db.select({ archivedAt: user.archivedAt }).from(user).where(eq(user.id, userId));
+  if (!target || target.archivedAt) throw new DomainError("NOT_FOUND", "No existe un usuario vigente con ese identificador");
   if (userId === actor.id && (patch.role && patch.role !== "SUPER_ADMIN" || patch.active === false))
     throw new DomainError("SELF_LOCKOUT", "No puedes quitarte tu propio rol de Super Admin ni desactivarte");
   // Desactivar siempre pasa por el traspaso, para no dejar tareas atascadas ni agentes sueltos.
   if (patch.active === false) {
     const { active: _a, ...rest } = patch;
     void _a;
-    if (rest.role) await db.update(user).set({ role: rest.role, updatedAt: new Date() }).where(eq(user.id, userId));
+    if (rest.role) await db.update(user).set({ role: rest.role, updatedAt: new Date() }).where(and(eq(user.id, userId), isNull(user.archivedAt)));
     const { deactivateWithHandover } = await import("./offboarding");
     await deactivateWithHandover(actor, userId, { assignTo: null, agentsTo: null, projectsTo: null });
     return;
   }
-  await db.update(user).set({ ...patch, updatedAt: new Date() }).where(eq(user.id, userId));
+  const [updated] = await db.update(user).set({ ...patch, updatedAt: new Date() })
+    .where(and(eq(user.id, userId), isNull(user.archivedAt))).returning({ id: user.id });
+  if (!updated) throw new DomainError("NOT_FOUND", "No existe un usuario vigente con ese identificador");
   // Una cuenta desactivada no puede usar sus sesiones (getActor las rechaza) ni abrir nuevas
   // (hook de Better Auth). Al reactivarla se borran las antiguas: debe volver a entrar.
   if (patch.active === true) await db.delete(session).where(eq(session.userId, userId));
+}
+
+export async function updateUserDetails(actor: Actor, userId: string, raw: unknown) {
+  assert(can.manageUsers(actor), "Solo el Super Admin gestiona usuarios");
+  const details = userDetailsInput.parse(raw);
+  try {
+    return await db.transaction(async (tx) => {
+      const rows = await tx.select().from(user).where(or(eq(user.id, actor.id), eq(user.id, userId))).orderBy(asc(user.id)).for("update");
+      const admin = rows.find((row) => row.id === actor.id);
+      assert(admin?.active === true && admin.role === "SUPER_ADMIN");
+      const target = rows.find((row) => row.id === userId);
+      if (!target || target.archivedAt) throw new DomainError("NOT_FOUND", "No existe un usuario vigente con ese identificador");
+      const emailChanged = target.email !== details.email;
+      if (emailChanged) {
+        const [duplicate] = await tx.select({ id: user.id }).from(user)
+          .where(and(ne(user.id, userId), sql`lower(${user.email}) = ${details.email}`)).limit(1);
+        if (duplicate) throw new DomainError("DUPLICATE_EMAIL", "Ya existe un usuario con ese correo");
+      }
+      if (details.name === target.name && !emailChanged) return;
+      await tx.update(user).set({ ...details, ...(emailChanged ? { emailVerified: false } : {}), updatedAt: new Date() }).where(eq(user.id, userId));
+      if (emailChanged) await tx.delete(session).where(eq(session.userId, userId));
+      await tx.insert(events).values({ actorUserId: actor.id, type: "user.updated", payload: { userId, emailChanged } });
+    });
+  } catch (error) {
+    if (error instanceof Error && (error.cause as { code?: string } | undefined)?.code === "23505")
+      throw new DomainError("DUPLICATE_EMAIL", "Ya existe un usuario con ese correo");
+    throw error;
+  }
 }
 
 /* ───────────────────────── Contraseñas ───────────────────────── */
@@ -86,7 +132,7 @@ export const passwordPolicy = z
 export async function resetPassword(actor: Actor, userId: string) {
   assert(can.manageUsers(actor), "Solo el Super Admin puede restablecer contraseñas");
   if (userId === actor.id) throw new DomainError("SELF_RESET", "Para tu propia clave usa «Cambiar contraseña» en tu perfil");
-  const target = await db.query.user.findFirst({ where: eq(user.id, userId), columns: { id: true, name: true } });
+  const target = await db.query.user.findFirst({ where: and(eq(user.id, userId), isNull(user.archivedAt)), columns: { id: true, name: true } });
   if (!target) throw new DomainError("NOT_FOUND", "Usuario no encontrado");
   const temp = temporaryPassword();
   const hash = await hashPassword(temp);

@@ -32,11 +32,14 @@ async function loadOwnedAgent(actor: Actor, agentId: string) {
 export async function createToken(actor: Actor, raw: z.input<typeof tokenInput>) {
   if (actor.role === "VIEWER") throw new DomainError("FORBIDDEN", "El Visor no puede crear tokens");
   const input = tokenInput.parse(raw);
-  const ag = await loadOwnedAgent(actor, input.agentId);
-  const secret = `kbn_${randomBytes(32).toString("base64url")}`;
-  const [t] = await db
-    .insert(apiTokens)
-    .values({
+  return db.transaction(async (tx) => {
+    const [ag] = await tx.select().from(agents).where(eq(agents.id, input.agentId)).for("key share");
+    if (!ag) throw new DomainError("NOT_FOUND", "Agente no encontrado");
+    if (ag.ownerUserId !== actor.id && !isAdminOrAbove(actor))
+      throw new DomainError("FORBIDDEN", "Solo el responsable del agente o un Admin gestiona sus tokens");
+    if (ag.archivedAt) throw new DomainError("ARCHIVED", "No puedes crear tokens para un agente archivado");
+    const secret = `kbn_${randomBytes(32).toString("base64url")}`;
+    const [t] = await tx.insert(apiTokens).values({
       agentId: ag.id,
       name: input.name,
       prefix: secret.slice(0, 10),
@@ -45,10 +48,10 @@ export async function createToken(actor: Actor, raw: z.input<typeof tokenInput>)
       projectIds: input.projectIds.length ? input.projectIds : null,
       expiresAt: input.expiresInDays ? new Date(Date.now() + input.expiresInDays * 86_400_000) : null,
       createdById: actor.id,
-    })
-    .returning({ id: apiTokens.id });
-  await db.insert(events).values({ actorUserId: actor.id, type: "token.created", payload: { tokenId: t.id, agentId: ag.id, scopes: input.scopes } });
-  return { id: t.id, secret };
+    }).returning({ id: apiTokens.id });
+    await tx.insert(events).values({ actorUserId: actor.id, type: "token.created", payload: { tokenId: t.id, agentId: ag.id, scopes: input.scopes } });
+    return { id: t.id, secret };
+  });
 }
 
 export async function revokeToken(actor: Actor, tokenId: string) {
