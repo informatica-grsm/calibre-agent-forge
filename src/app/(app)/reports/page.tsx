@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireActor } from "@/core/session";
+import { withBase } from "@/lib/base-path";
 import { listAgents } from "@/core/agents";
 import { listAssignableUsers, listProjects } from "@/core/board";
 import { fmtDuration, fmtPct, fmtUsd, getReport, resolveFilters } from "@/core/reports";
@@ -19,7 +20,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
   ]);
 
   const qs = new URLSearchParams(Object.entries({ from: f.from, to: f.to, project: f.project ?? "", agent: f.agent ?? "", person: worker ? "" : (f.person ?? "") }).filter(([, v]) => v));
-  const exportHref = (format: string) => `/api/reports/export?${qs.toString()}&format=${format}`;
+  const exportHref = (format: string) => withBase(`/api/reports/export?${qs.toString()}&format=${format}`);
   const k = r.kpis;
   const presets = [
     { label: "7 días", days: 7 },

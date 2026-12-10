@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { EVIDENCE_TYPES, type EvidenceType } from "@/db/schema";
+import { withBase } from "@/lib/base-path";
 
 export const EVIDENCE_LABEL: Record<EvidenceType, string> = {
   image: "Imagen / captura",
@@ -29,7 +30,7 @@ export function EvidenceUploader({ activityId, onUploaded, compact = false }: { 
     setPending(true);
     setError(null);
     try {
-      const res = await fetch(`/api/activities/${activityId}/evidence`, { method: "POST", body: new FormData(form) });
+      const res = await fetch(withBase(`/api/activities/${activityId}/evidence`), { method: "POST", body: new FormData(form) });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         setError(body.message ?? "No se pudo subir la evidencia");

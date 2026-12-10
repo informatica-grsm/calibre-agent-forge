@@ -3,6 +3,7 @@
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { createTokenAction, revokeTokenAction, type TokenState } from "@/app/actions";
 import { Modal } from "@/components/modal";
+import { BASE_PATH } from "@/lib/base-path";
 
 export type TokenRow = {
   id: string;
@@ -171,7 +172,7 @@ export function TokenManager({
 }
 
 function SecretBox({ secret, origin }: { secret: string; origin: string }) {
-  const url = `${origin}/api/mcp`;
+  const url = `${origin}${BASE_PATH}/api/mcp`;
   const [tab, setTab] = useState<"claude" | "codex" | "json">("claude");
   const snippets = {
     claude: `claude mcp add --transport http calibre ${url} --header "Authorization: Bearer ${secret}"`,

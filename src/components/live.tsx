@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { LiveEvent } from "@/core/realtime";
+import { withBase } from "@/lib/base-path";
 import { Gear } from "./ui";
 
 type Status = "connecting" | "live" | "reconnecting";
@@ -72,7 +73,7 @@ export function LiveProvider({ actorId, children }: { actorId: string; children:
   );
 
   useEffect(() => {
-    const es = new EventSource("/api/events");
+    const es = new EventSource(withBase("/api/events"));
     es.addEventListener("ready", () => setStatus("live"));
     es.onerror = () => setStatus("reconnecting");
     es.addEventListener("change", (e) => {

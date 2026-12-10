@@ -11,6 +11,12 @@
 #  Dokploy: servicio «Compose» → Compose Path: ./docker-compose.prod.yml
 #  Prueba / local: docker-compose.yml (volúmenes de Docker, sin carpetas).
 # ─────────────────────────────────────────────────────────────────────────────
+x-app-build: &app-build
+  context: .
+  args:
+    # Sub-path where the app is published (must match the Dokploy domain Path).
+    NEXT_PUBLIC_BASE_PATH: ${BASE_PATH-/frontend/calibre-forge}
+
 x-db-env: &db-env
   POSTGRES_USER: ${POSTGRES_USER:-kanban}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD (clave fuerte en producción)}
@@ -20,7 +26,7 @@ services:
   # Deja la carpeta de archivos con el dueño correcto (la app corre sin privilegios).
   perms:
     image: calibre-app:latest
-    build: .
+    build: *app-build
     user: root
     restart: "no"
     command: ["sh", "-c", "chown -R app:app /app/data/uploads && echo 'permisos OK'"]
@@ -29,7 +35,7 @@ services:
 
   app:
     image: calibre-app:latest
-    build: .
+    build: *app-build
     restart: unless-stopped
     depends_on:
       db:
@@ -46,7 +52,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD (clave fuerte en producción)}
       PGDATABASE: ${POSTGRES_DB:-kanban}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Define BETTER_AUTH_SECRET}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Define BETTER_AUTH_URL (URL pública, p. ej. https://calibre.midominio.com)}
+      # Solo el origen, SIN ruta (p. ej. https://prueba.regionsanmartin.gob.pe). La ruta va en BASE_PATH.
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Define BETTER_AUTH_URL (solo el origen, sin ruta, p. ej. https://calibre.midominio.com)}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Super Admin}

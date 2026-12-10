@@ -80,6 +80,13 @@ Si borras o recreas los contenedores, los datos siguen en esas carpetas. Para ot
 6. **Deploy**. Al arrancar, `perms` ajusta los permisos de `archivos`, la app aplica las migraciones y crea el Super Admin. Healthcheck: `/api/health`.
 7. Entra con el Super Admin, cambia su clave y crea los usuarios.
 
+El Compose de producción conecta `app` a `db:5432` por su red interna y
+pasa las credenciales de PostgreSQL por separado. No configures `DATABASE_URL`
+en Dokploy ni copies el `.env.example` de desarrollo: ese archivo apunta a
+`localhost`. Si la migración todavía intenta conectar a `localhost`, revisa
+en **Preview Compose** que `app.environment.PGHOST` sea `db` y que el
+contenedor en ejecución pertenezca al último despliegue.
+
 **Tras cada push**: vuelve a desplegar (o activa el auto-deploy). Las migraciones nuevas se aplican solas al arrancar; los datos en `/opt/GORESAMSUITE/calibre` no se tocan.
 
 **Respaldos**

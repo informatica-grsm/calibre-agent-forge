@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { addCommentAction, deleteEvidenceAction } from "@/app/actions";
+import { withBase } from "@/lib/base-path";
 import {
   canAddEvidence,
   canChangePhase,
@@ -368,9 +369,9 @@ function EvidenceCard({
   return (
     <li className="overflow-hidden rounded-xl border border-line-soft bg-bg/40">
       {isImage && (
-        <a href={`/api/evidence/${e.id}`} target="_blank" rel="noopener noreferrer" className="block bg-bg-deep">
+        <a href={withBase(`/api/evidence/${e.id}`)} target="_blank" rel="noopener noreferrer" className="block bg-bg-deep">
           {/* eslint-disable-next-line @next/next/no-img-element -- imagen privada servida por la API con sesión */}
-          <img src={`/api/evidence/${e.id}`} alt={e.title} className="max-h-48 w-full object-contain" loading="lazy" />
+          <img src={withBase(`/api/evidence/${e.id}`)} alt={e.title} className="max-h-48 w-full object-contain" loading="lazy" />
         </a>
       )}
       <div className="space-y-1.5 p-3">
@@ -397,7 +398,7 @@ function EvidenceCard({
         )}
         {e.content && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-bg-deep p-2 font-mono text-[.72rem] text-ink-2">{e.content}</pre>}
         {e.hasFile && !isImage && (
-          <a href={`/api/evidence/${e.id}?download`} className="text-xs text-lume hover:underline">
+          <a href={withBase(`/api/evidence/${e.id}?download`)} className="text-xs text-lume hover:underline">
             ↓ {e.fileName} {e.size ? `(${Math.ceil(e.size / 1024)} KB)` : ""}
           </a>
         )}

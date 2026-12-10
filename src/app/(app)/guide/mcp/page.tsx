@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { requireReadyActor } from "@/core/session";
+import { BASE_PATH } from "@/lib/base-path";
 import { isAdminOrAbove } from "@/core/permissions";
 import { Gear, Screws } from "@/components/ui";
 import { Chapter, Code, GuideShell, Tabs } from "../guide-ui";
@@ -68,7 +69,7 @@ export default async function McpGuidePage() {
   const actor = await requireReadyActor();
   const h = await headers();
   const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") || `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
-  const url = `${origin}/api/mcp`;
+  const url = `${origin}${BASE_PATH}/api/mcp`;
   const TOKEN = "kbn_TU_TOKEN";
   const viewer = actor.role === "VIEWER";
 
