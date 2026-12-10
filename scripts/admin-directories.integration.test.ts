@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import EmbeddedPostgres from "embedded-postgres";
 import type { Pool } from "pg";
@@ -52,6 +52,17 @@ test("directory operations preserve attributed history in an isolated PostgreSQL
     await db.insert(events).values({ actorUserId: admin.id, type: "user.deactivated", payload: { projectsTo: recipient.id } });
     const fresh = await createAgent(admin, { ownerUserId: admin.id, name: "Fresh test", kind: "codex" });
     const historic = await createAgent(admin, { ownerUserId: worker.id, name: "History test", kind: "codex" });
+    const changed = await createAgent(admin, { ownerUserId: admin.id, name: "Toggle audit", kind: "codex" });
+    await db.execute(sql`alter table events add constraint test_reject_status_audit check (type <> 'agent.deactivated')`);
+    try {
+      await assert.rejects(setAgentActive(admin, fresh.id, false));
+      assert.equal((await db.select().from(agents).where(eq(agents.id, fresh.id)))[0].active, true);
+    } finally {
+      await db.execute(sql`alter table events drop constraint test_reject_status_audit`);
+    }
+    await setAgentActive(admin, changed.id, false);
+    await removeAgent(admin, changed.id);
+    assert.ok((await db.select().from(agents).where(eq(agents.id, changed.id)))[0].archivedAt);
     const [project] = await db.insert(projects).values({ name: "Fixture", key: "TEST", ownerId: admin.id }).returning();
     const [column] = await db.insert(columns).values({ projectId: project.id, name: "Done", phase: "FIN", position: 1 }).returning();
     const [activity] = await db.insert(activities).values({ projectId: project.id, columnId: column.id, title: "History", number: 1, createdById: worker.id }).returning();

@@ -63,13 +63,17 @@ export async function createAgent(actor: Actor, input: z.input<typeof agentInput
 }
 
 export async function setAgentActive(actor: Actor, agentId: string, active: boolean) {
-  const [a] = await db.select().from(agents).where(eq(agents.id, agentId));
-  if (!a) throw new DomainError("NOT_FOUND", "Agente no encontrado");
-  assert(actor.role !== "VIEWER" && (isAdminOrAbove(actor) || a.ownerUserId === actor.id));
-  const [updated] = await db.update(agents).set({ active })
-    .where(and(eq(agents.id, agentId), isNull(agents.archivedAt))).returning({ id: agents.id });
-  if (!updated) throw new DomainError("ARCHIVED", "No puedes cambiar el estado de un agente archivado");
-  await db.insert(events).values({ actorUserId: actor.id, type: active ? "agent.activated" : "agent.deactivated", payload: { agentId } });
+  await db.transaction(async (tx) => {
+    const [principal] = await tx.select({ active: user.active, role: user.role }).from(user).where(eq(user.id, actor.id)).for("share");
+    assert(principal?.active === true && principal.role !== "VIEWER");
+    // Removal uses the same row lock and must observe the status and audit event together.
+    const [agent] = await tx.select().from(agents).where(eq(agents.id, agentId)).for("update");
+    if (!agent) throw new DomainError("NOT_FOUND", "Agente no encontrado");
+    assert(isAdminOrAbove({ ...actor, role: principal.role }) || agent.ownerUserId === actor.id);
+    if (agent.archivedAt) throw new DomainError("ARCHIVED", "No puedes cambiar el estado de un agente archivado");
+    await tx.update(agents).set({ active }).where(eq(agents.id, agentId));
+    await tx.insert(events).values({ actorUserId: actor.id, type: active ? "agent.activated" : "agent.deactivated", payload: { agentId } });
+  });
 }
 
 export async function removeAgent(actor: Actor, input: string) {
