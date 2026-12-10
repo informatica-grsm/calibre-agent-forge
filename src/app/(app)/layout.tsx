@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { requireReadyActor as requireActor } from "@/core/session";
+import { can } from "@/core/permissions";
+import { Gear, ROLE_LABEL } from "@/components/ui";
+import { MobileDock, Nav } from "@/components/nav";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { LiveIndicator, LiveProvider } from "@/components/live";
+import { CommandPalette, PaletteButton } from "@/components/command-palette";
+import { signOutAction } from "../actions";
+
+export default async function AppLayout({ children }: LayoutProps<"/">) {
+  const actor = await requireActor();
+  const primary = [
+    { href: "/", label: "Panel" },
+    { href: "/projects", label: "Proyectos" },
+    { href: "/agents", label: "Agentes" },
+    { href: "/reports", label: "Reportes" },
+  ];
+  const extra = [...(can.manageUsers(actor) ? [{ href: "/users", label: "Usuarios" }] : []), { href: "/guide", label: "Manual" }, { href: "/profile", label: "Mi perfil" }];
+  const items = [...primary, ...extra.filter((e) => e.href !== "/profile")];
+  const initials = actor.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+  return (
+    <LiveProvider actorId={actor.id}>
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-6 px-5">
+          <Link href="/" className="flex items-center gap-2.5">
+            <Gear size={26} className="anim-spin-slow text-gold" />
+            <span className="font-semibold tracking-tight">Calibre</span>
+            <span className="engraved hidden sm:inline">cal. 01</span>
+          </Link>
+          <Nav items={items} />
+          <div className="ml-auto flex items-center gap-2">
+            <PaletteButton />
+            <LiveIndicator />
+            <Link href="/profile" className="group flex items-center gap-2.5 rounded-full py-1 pl-1 pr-1 md:pl-3" title="Mi perfil">
+              <span className="hidden text-right leading-tight md:block">
+                <span className="block text-sm group-hover:underline">{actor.name}</span>
+                <span className="engraved block !text-[.6rem]">{ROLE_LABEL[actor.role]}</span>
+              </span>
+              <span className="grid h-9 w-9 place-items-center rounded-full border border-gold-soft bg-plate-2 font-mono text-xs shadow-sm" aria-label="Mi perfil">
+                {initials}
+              </span>
+            </Link>
+            <div className="hidden items-center gap-2 md:flex">
+              <ThemeToggle />
+              <form action={signOutAction}>
+                <button className="btn btn-ghost h-9 text-sm" type="submit">
+                  Salir
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </header>
+      {actor.role === "VIEWER" && (
+        <div className="border-b border-line bg-plate-2 py-1.5 text-center text-xs text-ink-2">
+          Modo <strong>Visor</strong>: solo lectura
+        </div>
+      )}
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-5 pb-32 pt-8 md:pb-8">{children}</main>
+    </div>
+    <MobileDock items={primary} extra={extra} user={{ name: actor.name, role: ROLE_LABEL[actor.role], initials }} />
+    <CommandPalette nav={[...items, { href: "/profile", label: "Mi perfil" }]} />
+    </LiveProvider>
+  );
+}

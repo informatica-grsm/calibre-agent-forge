@@ -1,0 +1,87 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  PRODUCCIÓN · los datos viven FUERA de los contenedores, en el servidor:
+#
+#    ${DATA_ROOT}/db         → PostgreSQL (datos de la base)
+#    ${DATA_ROOT}/archivos   → evidencias subidas (imágenes, logs, archivos)
+#    ${DATA_ROOT}/respaldos  → copias automáticas de la base y de los archivos
+#
+#  Por defecto DATA_ROOT=/opt/GORESAMSUITE/calibre. Si se borra o recrea un
+#  contenedor, los datos siguen en el servidor.
+#
+#  Dokploy: servicio «Compose» → Compose Path: ./docker-compose.prod.yml
+#  Prueba / local: docker-compose.yml (volúmenes de Docker, sin carpetas).
+# ─────────────────────────────────────────────────────────────────────────────
+x-db-env: &db-env
+  POSTGRES_USER: ${POSTGRES_USER:-kanban}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD (clave fuerte en producción)}
+  POSTGRES_DB: ${POSTGRES_DB:-kanban}
+
+services:
+  # Deja la carpeta de archivos con el dueño correcto (la app corre sin privilegios).
+  perms:
+    image: calibre-app:latest
+    build: .
+    user: root
+    restart: "no"
+    command: ["sh", "-c", "chown -R app:app /app/data/uploads && echo 'permisos OK'"]
+    volumes:
+      - ${DATA_ROOT:-/opt/GORESAMSUITE/calibre}/archivos:/app/data/uploads
+
+  app:
+    image: calibre-app:latest
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      perms:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-kanban}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-kanban}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Define BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Define BETTER_AUTH_URL (URL pública, p. ej. https://calibre.midominio.com)}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Super Admin}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      REPORT_TZ: ${REPORT_TZ:-America/Lima}
+      LEASE_MINUTES: ${LEASE_MINUTES:-30}
+      STUCK_HOURS: ${STUCK_HOURS:-24}
+      MCP_RATE_PER_MIN: ${MCP_RATE_PER_MIN:-120}
+      MCP_MAX_FILE_MB: ${MCP_MAX_FILE_MB:-10}
+    volumes:
+      - ${DATA_ROOT:-/opt/GORESAMSUITE/calibre}/archivos:/app/data/uploads
+    # Sin puerto publicado en el host: en Dokploy asigna un dominio al servicio «app», puerto 3000.
+    # (Para exponerlo directo en el servidor, añade: ports: ["3000:3000"])
+    expose:
+      - "3000"
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment: *db-env
+    volumes:
+      - ${DATA_ROOT:-/opt/GORESAMSUITE/calibre}/db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Respaldo automático: base de datos (pg_dump) + archivos (tar.gz), con retención.
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *db-env
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: ${REPORT_TZ:-America/Lima}
+    entrypoint: ["sh", "/deploy/backup.sh"]
+    volumes:
+      - ./deploy:/deploy:ro
+      - ${DATA_ROOT:-/opt/GORESAMSUITE/calibre}/archivos:/archivos:ro
+      - ${DATA_ROOT:-/opt/GORESAMSUITE/calibre}/respaldos:/respaldos

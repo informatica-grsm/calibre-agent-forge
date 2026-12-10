@@ -1,26 +1,302 @@
 @import "tailwindcss";
 
+/*
+ * ─────────────────────────────────────────────────────────────
+ *  CALIBRE · sistema de diseño "skeleton"
+ *  Claro  = acero pulido y nácar
+ *  Oscuro = carbono y lume
+ *  Todos los colores pasan por estas variables: ningún componente
+ *  usa colores fijos, así los dos modos se mantienen coherentes.
+ * ─────────────────────────────────────────────────────────────
+ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --bg: #eeece6;            /* placa base nácar cálido */
+  --bg-deep: #e4e1d8;
+  --plate: #f8f7f3;         /* puentes / tarjetas */
+  --plate-2: #f1efe9;
+  --line: #c9c4b7;          /* líneas de construcción */
+  --line-soft: #dcd8cd;
+  --ink: #1b2330;           /* tinta azul acero */
+  --ink-2: #4a5566;
+  --ink-3: #5f6879;
+  --gold: #7a5d17;          /* oro viejo (texto AA sobre placa) */
+  --gold-soft: #c9a54e;
+  --lume: #086a5e;          /* acento técnico */
+  --lume-soft: #0b7a6c22;
+  --ruby: #a3213b;
+  --steel: #3c5a85;
+  /* Series de gráficos (validadas: CVD y contraste sobre --plate) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --grid: #e3e1da;
+  --ok: #286b35;
+  --warn: #9a5b00;
+  --shadow: 0 1px 0 #ffffffcc inset, 0 0 0 1px var(--line-soft), 0 6px 18px -10px #1b233040, 0 2px 4px -2px #1b233026;
+  --shadow-lift: 0 1px 0 #ffffffcc inset, 0 0 0 1px var(--gold-soft), 0 18px 40px -16px #1b233066;
+  --guilloche: #1b23300a;
+  --focus: #0b7a6c;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0d10;            /* carbono */
+  --bg-deep: #07080a;
+  --plate: #13171c;
+  --plate-2: #181d23;
+  --line: #2b323b;
+  --line-soft: #1f252c;
+  --ink: #e6e9ee;
+  --ink-2: #a9b1bd;
+  --ink-3: #7d8796;
+  --gold: #d8b45f;
+  --gold-soft: #8d743a;
+  --lume: #5ef2d0;          /* lumen verde-azulado */
+  --lume-soft: #5ef2d01f;
+  --ruby: #ff5c7a;
+  --steel: #7fa6e0;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --grid: #232931;
+  --ok: #6fd58a;
+  --warn: #f2b25e;
+  --shadow: 0 1px 0 #ffffff0a inset, 0 0 0 1px var(--line), 0 10px 30px -14px #000000cc;
+  --shadow-lift: 0 1px 0 #ffffff12 inset, 0 0 0 1px var(--gold-soft), 0 24px 50px -18px #000000;
+  --guilloche: #ffffff06;
+  --focus: #5ef2d0;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-bg-deep: var(--bg-deep);
+  --color-plate: var(--plate);
+  --color-plate-2: var(--plate-2);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-lume: var(--lume);
+  --color-lume-soft: var(--lume-soft);
+  --color-ruby: var(--ruby);
+  --color-steel: var(--steel);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-code), ui-monospace, monospace;
+  --shadow-plate: var(--shadow);
+  --shadow-lift: var(--shadow-lift);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* Placa base: rayado côtes de Genève muy sutil + rejilla técnica */
+body {
+  background-image:
+    repeating-linear-gradient(115deg, var(--guilloche) 0 2px, transparent 2px 14px),
+    linear-gradient(var(--line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px);
+  background-size: auto, 48px 48px, 48px 48px;
+  background-attachment: fixed;
+  background-position: 0 0, -1px -1px, -1px -1px;
+}
+[data-theme="dark"] body {
+  background-image:
+    repeating-linear-gradient(115deg, var(--guilloche) 0 2px, transparent 2px 14px),
+    linear-gradient(#ffffff05 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff05 1px, transparent 1px);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--lume-soft);
+}
+
+/* ── Componentes base ── */
+
+@layer components {
+  /* Puente: superficie principal con bisel fino */
+  .plate {
+    background: linear-gradient(180deg, var(--plate), var(--plate-2));
+    box-shadow: var(--shadow);
+    border-radius: 14px;
+  }
+
+  /* Etiqueta técnica: mayúsculas mono, como grabado en el puente */
+  .engraved {
+    font-family: var(--font-code), ui-monospace, monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.25rem;
+    padding: 0 0.9rem;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--ink);
+    background: var(--plate);
+    box-shadow: var(--shadow);
+    transition: box-shadow 0.15s, transform 0.15s, background 0.15s;
+  }
+  .btn:hover {
+    box-shadow: var(--shadow-lift);
+  }
+  .btn:active {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    color: var(--bg);
+    background: linear-gradient(180deg, var(--ink), color-mix(in oklab, var(--ink) 82%, var(--bg)));
+    box-shadow: 0 1px 0 #ffffff33 inset, 0 0 0 1px var(--ink), 0 8px 20px -10px #00000080;
+  }
+  .btn-ghost {
+    background: transparent;
+    box-shadow: none;
+  }
+  .btn-ghost:hover {
+    background: var(--lume-soft);
+    box-shadow: none;
+  }
+  .btn-danger {
+    color: var(--ruby);
+  }
+
+  .field {
+    width: 100%;
+    border-radius: 10px;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.9rem;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--lume);
+    box-shadow: 0 0 0 3px var(--lume-soft);
+  }
+  .label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--ink-2);
+  }
+
+  /* Tornillo decorativo de esquina */
+  .screw {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 35% 35%, var(--plate), var(--line) 70%);
+    box-shadow: 0 0 0 1px var(--line);
+    position: relative;
+  }
+  .screw::after {
+    content: "";
+    position: absolute;
+    inset: 3px 1px;
+    background: var(--ink-3);
+    opacity: 0.5;
+    transform: rotate(35deg);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ── Movimiento ── */
+
+@keyframes balance {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(14deg); }
+}
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+.anim-balance { animation: balance 1.6s ease-in-out infinite; transform-origin: center; }
+.anim-spin-slow { animation: spin-slow 40s linear infinite; transform-origin: center; }
+.anim-spin-rev { animation: spin-slow 28s linear infinite reverse; transform-origin: center; }
+
+/* Esqueletos de carga: placa con un brillo que la recorre (se apaga con reduced-motion) */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--line-soft);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--plate) 70%, transparent), transparent);
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-sweep {
+  to { transform: translateX(100%); }
+}
+
+/* Dock móvil: platina flotante de cristal con bisel */
+.dock {
+  background: color-mix(in oklab, var(--plate) 94%, transparent);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: var(--shadow-lift);
+}
+.dock-crown {
+  background: radial-gradient(circle at 50% 30%, var(--plate) 0%, var(--plate-2) 100%);
+  box-shadow: 0 0 0 1px var(--gold-soft), 0 0 0 4px color-mix(in oklab, var(--plate) 85%, transparent), 0 10px 22px -8px color-mix(in oklab, var(--gold) 60%, transparent);
+}
+.dock-jewel {
+  background: var(--gold);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--gold) 70%, transparent);
+}
+.sheet-in {
+  animation: sheet-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  transform-origin: bottom center;
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lume-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--lume-soft); opacity: 1; }
+  50% { box-shadow: 0 0 0 4px var(--lume-soft); opacity: .6; }
 }

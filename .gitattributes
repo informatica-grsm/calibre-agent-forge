@@ -1,0 +1,6 @@
+# El servidor es Linux: todo el repositorio con saltos de línea Unix
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
