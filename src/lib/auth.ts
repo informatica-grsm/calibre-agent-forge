@@ -4,11 +4,10 @@ import { nextCookies } from "better-auth/next-js";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { BASE_PATH } from "@/lib/base-path";
 
+// BETTER_AUTH_URL must be the origin only (no path). The sub-path prefix is stripped
+// in src/app/api/auth/[...all]/route.ts, so the server keeps the default /api/auth.
 export const auth = betterAuth({
-  // BETTER_AUTH_URL must be the origin only (no path); the prefix goes in basePath.
-  basePath: `${BASE_PATH}/api/auth`,
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {
