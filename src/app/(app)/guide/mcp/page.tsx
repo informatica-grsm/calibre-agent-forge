@@ -34,6 +34,8 @@ const TOOLS: [string, string, "read" | "work" | "comment", string?][] = [
   ["submit_for_review", "Envía a Revisión con resumen, tokens y coste.", "work"],
   ["release_activity", "Devuelve la actividad a Inicio explicando el motivo.", "work"],
   ["create_subtask", "Divide la actividad que trabajas en subtareas, con fecha límite opcional.", "work"],
+  ["list_columns", "Columnas del proyecto con su fase y límite WIP, incluidas las propias como «QA».", "read"],
+  ["move_activity", "Mueve una actividad a otra columna de la misma fase (p. ej. Revisión → QA). Asignados y Admin.", "work"],
   ["set_due_date", "Pone, cambia o quita la fecha límite de una actividad que tienes asignada.", "work"],
   ["get_report", "Métricas del proyecto y el rendimiento del propio agente.", "read"],
   ["review_activity", "Aprueba o devuelve una actividad en Revisión.", "work", "Solo si su responsable es Admin"],

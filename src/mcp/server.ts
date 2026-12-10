@@ -7,7 +7,7 @@ import { activities, activityAssignees, columns, EVIDENCE_TYPES, events, idempot
 import { listProjects, createActivity, createProject, createSubtask, getBoard, setActivityDueDate, updateActivity } from "@/core/board";
 import { DomainError, isAdminOrAbove, seesEverything } from "@/core/permissions";
 import type { AgentContext } from "@/core/tokens";
-import { addComment, addEvidence, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, transition } from "@/core/workflow";
+import { addComment, addEvidence, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, reorderActivity, transition } from "@/core/workflow";
 
 /**
  * Servidor MCP. Se crea uno por petición (modo sin estado), ligado al token del agente:
@@ -79,6 +79,17 @@ const dueAtField = z
   .string()
   .refine((v) => !Number.isNaN(Date.parse(v)), "Fecha no válida; usa el formato 2026-12-31")
   .describe("Fecha límite, p. ej. 2026-12-31");
+
+/** Columna del proyecto por UUID o por nombre (sin distinguir mayúsculas). Los tableros pueden tener columnas propias, p. ej. «QA». */
+async function resolveColumn(projectId: string, ref: string) {
+  const cols = await db.select().from(columns).where(eq(columns.projectId, projectId)).orderBy(asc(columns.position));
+  const wanted = ref.trim().toLowerCase();
+  const hits = cols.filter((c) => c.id === ref.trim() || c.name.trim().toLowerCase() === wanted);
+  if (hits.length === 1) return hits[0];
+  const names = cols.map((c) => `«${c.name}» (${c.phase})`).join(", ");
+  if (hits.length > 1) throw new DomainError("AMBIGUOUS_COLUMN", `Hay varias columnas llamadas «${ref}»; usa su id`, "list_columns");
+  throw new DomainError("NOT_FOUND", `Columna «${ref}» no encontrada. Columnas del proyecto: ${names}`, "list_columns");
+}
 
 function assertProject(ctx: AgentContext, projectId: string) {
   if (ctx.projectIds && !ctx.projectIds.includes(projectId))
@@ -513,6 +524,54 @@ export function buildMcpServer(ctx: AgentContext) {
           { via: "mcp", agentId: ctx.agent.id },
         );
         return { ok: true, activity: sub.ref, phase: "INICIO" };
+      }),
+  );
+
+  /* list_columns */
+  tool(
+    "list_columns",
+    {
+      title: "Listar columnas",
+      description: "Columnas de un proyecto, en orden, con su fase y límite WIP. Los tableros pueden tener columnas propias (p. ej. «QA» dentro de la fase REVISION). Úsala antes de move_activity.",
+      scope: "read",
+      readOnly: true,
+      input: { project: z.string().describe("Clave del proyecto, p. ej. WEB") },
+    },
+    async (a) => {
+      const p = await resolveProject(ctx, a.project);
+      const cols = await db.select().from(columns).where(eq(columns.projectId, p.id)).orderBy(asc(columns.position));
+      return { project: p.key, columns: cols.map((c) => ({ id: c.id, name: c.name, phase: c.phase, wipLimit: c.wipLimit })) };
+    },
+  );
+
+  /* move_activity */
+  tool(
+    "move_activity",
+    {
+      title: "Mover a otra columna",
+      description:
+        "Mueve una actividad a otra columna de la MISMA fase (p. ej. de «Revisión» a «QA», ambas de la fase REVISION). Pueden hacerlo los asignados de la actividad y los Admin. Para cambiar de fase usa claim_activity, submit_for_review, review_activity o release_activity.",
+      scope: "work",
+      input: {
+        activity: z.string().describe(ACTIVITY_REF),
+        column: z.string().describe("Nombre de la columna destino (p. ej. «QA») o su id; ver list_columns"),
+        position: z.number().int().min(0).optional().describe("Posición dentro de la columna (0 = arriba). Por defecto, al final"),
+        idempotency_key: idemKey,
+      },
+    },
+    async (a) =>
+      idempotent(ctx, "move_activity", a.idempotency_key, async () => {
+        const id = await resolveActivity(ctx, a.activity);
+        const [act] = await db.select({ projectId: activities.projectId, phase: columns.phase }).from(activities).innerJoin(columns, eq(columns.id, activities.columnId)).where(eq(activities.id, id));
+        const to = await resolveColumn(act.projectId, a.column);
+        if (to.phase !== act.phase)
+          throw new DomainError(
+            "PHASE_CHANGE",
+            `«${to.name}» es de la fase ${to.phase} y la actividad está en ${act.phase}. move_activity solo mueve dentro de la misma fase`,
+            "claim_activity, submit_for_review, review_activity o release_activity según corresponda",
+          );
+        const r = await reorderActivity(ctx.actor, id, to.id, a.position ?? 1_000_000, "mcp", ctx.agent.id);
+        return { ok: true, activity: a.activity, from: r.from, column: r.to, moved: r.moved };
       }),
   );
 

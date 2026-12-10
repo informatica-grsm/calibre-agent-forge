@@ -7,7 +7,7 @@ S2. The shared user configuration must configure the MCP once for “codex clio 
 S3. Present both setup commands and read-only `whoami` verification in the existing Calibre setup guide. Report which checks ran in the local environment rather than asserting an end-to-end macOS result.
 
 ## Tasks
-- T1 — S1–S3 — Inline implementation; independent verifier for writes to user configuration — implementation checked; native review and platform proof pending.
+- T1 — S1–S3 — Inline implementation; independent verifier for writes to user configuration — commit `7fc3062`; native review and platform proof pending.
 
 ## Log
 - L1: “si dale de una ”
@@ -15,3 +15,4 @@ S3. Present both setup commands and read-only `whoami` verification in the exist
 - Calibre: COMPLETO-5 in PROCESO. Baseline: e9ade2839dc91c7efd81387a82c710156bc9cd19.
 - RED: installer tests failed because the script did not exist. GREEN: five Windows Python tests passed using dummy tokens and fresh temporary configuration; installer help, targeted ESLint, typecheck and git diff --check passed.
 - Independent static verification found no confirmed blocker; independent runtime proof was unavailable in the verifier sandbox. No real Codex Desktop installation or macOS run was performed.
+- Native assessment classified the committed range as high risk because the installer crosses a local process boundary.
