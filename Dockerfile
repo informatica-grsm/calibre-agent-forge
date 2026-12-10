@@ -11,6 +11,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Public sub-path (e.g. /frontend/calibre-forge). Baked in at build time; empty = domain root.
 ARG NEXT_PUBLIC_BASE_PATH=""
 ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
+# Optional commit shown in the footer (the build context has no .git). Empty = not shown.
+ARG GIT_SHA=""
+ENV GIT_SHA=$GIT_SHA
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build && npm prune --omit=dev

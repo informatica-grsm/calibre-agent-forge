@@ -16,6 +16,8 @@ x-app-build: &app-build
   args:
     # Sub-path where the app is published (must match the Dokploy domain Path).
     NEXT_PUBLIC_BASE_PATH: ${BASE_PATH-/frontend/calibre-forge}
+    # Optional: short commit to show in the footer (set GIT_SHA in Dokploy Environment).
+    GIT_SHA: ${GIT_SHA:-}
 
 x-db-env: &db-env
   POSTGRES_USER: ${POSTGRES_USER:-kanban}

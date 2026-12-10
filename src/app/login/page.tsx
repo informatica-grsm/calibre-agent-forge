@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getActor } from "@/core/session";
 import { Gear } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { VersionBadge } from "@/components/version-badge";
 import { LoginForm, Notice } from "./login-form";
 import { REASONS, SERVER_DOWN } from "./notices";
 
@@ -50,6 +51,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         )}
         <LoginForm initial={initial} />
       </section>
+      <div className="absolute inset-x-0 bottom-3 px-4">
+        <VersionBadge />
+      </div>
     </main>
   );
 }

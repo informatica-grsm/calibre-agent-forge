@@ -6,6 +6,7 @@ import { MobileDock, Nav } from "@/components/nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LiveIndicator, LiveProvider } from "@/components/live";
 import { CommandPalette, PaletteButton } from "@/components/command-palette";
+import { VersionBadge } from "@/components/version-badge";
 import { signOutAction } from "../actions";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -59,7 +60,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           Modo <strong>Visor</strong>: solo lectura
         </div>
       )}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-5 pb-32 pt-8 md:pb-8">{children}</main>
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-5 pt-8 pb-6 md:pb-8">{children}</main>
+      {/* Bottom padding on mobile leaves room for the fixed dock. */}
+      <footer className="mx-auto w-full max-w-[1600px] px-5 pb-28 md:pb-5">
+        <VersionBadge />
+      </footer>
     </div>
     <MobileDock items={primary} extra={extra} user={{ name: actor.name, role: ROLE_LABEL[actor.role], initials }} />
     <CommandPalette nav={[...items, { href: "/profile", label: "Mi perfil" }]} />
