@@ -23,6 +23,8 @@ export const seesEverything = (a: Actor) => a.role !== "WORKER";
 
 export const can = {
   manageUsers: isSuperAdmin,
+  /** Supervisión general («quién está trabajando en qué»): los mismos roles que ven todo. */
+  supervise: seesEverything,
   createProject: isAdminOrAbove,
   editProject: isAdminOrAbove,
   configureColumns: isAdminOrAbove,
