@@ -79,6 +79,15 @@ function FileGlyph({ evidence }: { evidence: Evidence }) {
 
 type MediaState = "idle" | "loading" | "ready" | "error";
 
+function initialFileState(evidence: Evidence | null): MediaState {
+  if (!evidence?.hasFile || !isTextFile(evidence)) return "idle";
+  return evidence.size === 0 ? "ready" : "loading";
+}
+
+function initialPreview(evidence: Evidence | null) {
+  return evidence?.hasFile && isTextFile(evidence) && evidence.size === 0 ? "" : null;
+}
+
 function PreviewStatus({
   state,
   onRetry,
@@ -130,14 +139,30 @@ export function EvidenceViewer({
   const image = evidence?.type === "image" && evidence.hasFile;
   const [fitImage, setFitImage] = useState(true);
   const [imageScale, setImageScale] = useState(1);
-  const [filePreview, setFilePreview] = useState<string | null>(null);
-  const [fileState, setFileState] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [mediaState, setMediaState] = useState<MediaState>("idle");
+  const [filePreview, setFilePreview] = useState<string | null>(initialPreview(evidence));
+  const [fileState, setFileState] = useState<MediaState>(initialFileState(evidence));
+  const [mediaState, setMediaState] = useState<MediaState>(image || pdf || video ? "loading" : "idle");
   const [mediaRetry, setMediaRetry] = useState(0);
   const [fileTruncated, setFileTruncated] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [wrapLines, setWrapLines] = useState(true);
   const [copyMessage, setCopyMessage] = useState("");
+  const [shownId, setShownId] = useState(evidence?.id ?? null);
+
+  // Reset per-evidence state while rendering (React-recommended; avoids setState in an effect).
+  if ((evidence?.id ?? null) !== shownId) {
+    setShownId(evidence?.id ?? null);
+    setFitImage(true);
+    setImageScale(1);
+    setFilePreview(initialPreview(evidence));
+    setFileState(initialFileState(evidence));
+    setFileTruncated(false);
+    setWrapLines(true);
+    setCopyMessage("");
+    setMediaState(image || pdf || video ? "loading" : "idle");
+    setMediaRetry(0);
+    setRetryCount(0);
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -151,21 +176,8 @@ export function EvidenceViewer({
   }, [open]);
 
   useEffect(() => {
-    setFitImage(true);
-    setImageScale(1);
-    setFilePreview(null);
-    setFileState("idle");
-    setFileTruncated(false);
-    setWrapLines(true);
-    setCopyMessage("");
-    setMediaState(image || pdf || video ? "loading" : "idle");
-    setMediaRetry(0);
-  }, [evidence?.id, image, pdf, video]);
-
-  useEffect(() => {
     if (!pdf || !evidence?.hasFile) return;
     const controller = new AbortController();
-    setMediaState("loading");
     fetch(withBase(`/api/evidence/${evidence.id}?retry=${mediaRetry}`), {
       headers: { Range: "bytes=0-0" },
       signal: controller.signal,
@@ -184,17 +196,8 @@ export function EvidenceViewer({
   }, [evidence?.id, evidence?.hasFile, mediaRetry, pdf]);
 
   useEffect(() => {
-    if (!evidence?.hasFile || !isTextFile(evidence)) return;
-    if (evidence.size === 0) {
-      setFilePreview("");
-      setFileTruncated(false);
-      setFileState("ready");
-      return;
-    }
+    if (!evidence?.hasFile || !isTextFile(evidence) || evidence.size === 0) return;
     const controller = new AbortController();
-    setFileState("loading");
-    setFilePreview(null);
-    setFileTruncated(false);
 
     fetch(withBase(`/api/evidence/${evidence.id}`), {
       headers: { Range: `bytes=0-${MAX_TEXT_PREVIEW_BYTES - 1}` },
@@ -270,6 +273,8 @@ export function EvidenceViewer({
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}
       onKeyDown={(event) => {
+        // Esc closes only the viewer; keep the surrounding activity panel's window-level Esc handler from also firing.
+        if (event.key === "Escape") event.stopPropagation();
         const target = event.target;
         const reservesArrowKeys =
           target instanceof HTMLElement &&
@@ -306,7 +311,7 @@ export function EvidenceViewer({
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
             <span className="min-w-16 text-center font-mono text-xs text-ink-3" aria-live="polite">
               {index + 1} de {items.length}
             </span>
@@ -342,8 +347,8 @@ export function EvidenceViewer({
 
         <div className="min-h-0 flex-1 p-4 sm:p-6">
           {image && fileUrl && (
-            <div className="flex min-h-full flex-col items-center justify-center gap-3">
-              <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="flex h-full min-h-0 flex-col items-center gap-3">
+              <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
                 <button type="button" className="btn btn-ghost min-h-11 px-3" aria-pressed={fitImage} onClick={() => { setFitImage(true); setImageScale(1); }}>
                   Ajustar
                 </button>
@@ -360,19 +365,19 @@ export function EvidenceViewer({
               </div>
               <button
                 type="button"
-                className="flex min-h-0 max-w-full items-center justify-center overflow-auto rounded-xl bg-bg-deep p-2"
+                className={`min-h-0 w-full flex-1 rounded-xl bg-bg-deep p-2 ${fitImage && imageScale === 1 ? "flex items-center justify-center overflow-hidden" : "overflow-auto"}`}
                 aria-label="Acercar o alejar imagen"
                 onClick={() => zoom(imageScale >= 2 ? -1 : 1)}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- privada; la API conserva autorización y nosniff */}
                 {mediaState !== "error" && (
+                  // eslint-disable-next-line @next/next/no-img-element -- privada; la API conserva autorización y nosniff
                   <img
                     src={mediaUrl ?? fileUrl}
                     alt={evidence.title}
                     onLoad={() => setMediaState("ready")}
                     onError={() => setMediaState("error")}
-                    className={fitImage ? "max-h-[68dvh] max-w-full object-contain" : "max-h-none max-w-none object-contain"}
-                    style={{ transform: `scale(${imageScale})`, transformOrigin: "center center" }}
+                    className={fitImage && imageScale === 1 ? "max-h-full max-w-full object-contain" : "mx-auto max-w-none"}
+                    style={fitImage && imageScale === 1 ? undefined : fitImage ? { width: `${imageScale * 100}%`, height: "auto" } : { zoom: imageScale }}
                   />
                 )}
               </button>
@@ -425,7 +430,7 @@ export function EvidenceViewer({
               {fileState === "error" && (
                 <div className="rounded-lg border border-line-soft p-4" role="alert">
                   <p className="text-sm">No se pudo cargar la vista previa.</p>
-                  <button type="button" className="btn btn-ghost mt-3 min-h-11 px-3" onClick={() => setRetryCount((value) => value + 1)}>
+                  <button type="button" className="btn btn-ghost mt-3 min-h-11 px-3" onClick={() => { setFileState("loading"); setFilePreview(null); setRetryCount((value) => value + 1); }}>
                     Reintentar
                   </button>
                 </div>

@@ -273,6 +273,12 @@ export function EvidenceList({
   const currentGroups = groups.filter((group) => group.current);
   const previousGroups = groups.filter((group) => !group.current);
   const runById = new Map(runs.map((run) => [run.id, run]));
+  // The viewer walks evidence in the order it appears on screen: gallery first, then rows, per group.
+  const visualOrder = (items: Evidence[]) => [
+    ...items.filter((item) => item.type === "image" && item.hasFile),
+    ...items.filter((item) => !(item.type === "image" && item.hasFile)),
+  ];
+  const viewerItems = grouped ? [...currentGroups, ...previousGroups].flatMap((group) => visualOrder(group.items)) : visualOrder(filtered);
 
   const openViewer = (id: string, button: HTMLButtonElement) => {
     returnFocusRef.current = button;
@@ -356,7 +362,7 @@ export function EvidenceList({
       )}
 
       <EvidenceViewer
-        items={filtered}
+        items={viewerItems}
         selectedId={selectedId}
         open={selectedId !== null}
         runs={runs}
