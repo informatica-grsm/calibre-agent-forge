@@ -4,7 +4,7 @@ import { and, asc, desc, eq, exists, inArray, isNull, notExists, sql } from "dri
 import { z } from "zod";
 import { db } from "@/db";
 import { activities, activityAssignees, columns, EVIDENCE_TYPES, events, idempotencyKeys, PHASES, PRIORITIES, projects, runs, user, type Phase } from "@/db/schema";
-import { listProjects, createActivity, createProject, createSubtask, getBoard, setActivityDueDate, updateActivity } from "@/core/board";
+import { listProjects, createActivity, createProject, createSubtask, deleteActivity, getBoard, setActivityDueDate, updateActivity } from "@/core/board";
 import { DomainError, isAdminOrAbove, seesEverything } from "@/core/permissions";
 import type { AgentContext } from "@/core/tokens";
 import { addComment, addEvidence, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, reorderActivity, transition } from "@/core/workflow";
@@ -176,7 +176,8 @@ export function buildMcpServer(ctx: AgentContext) {
     {
       instructions:
         "Tablero Kanban para agentes. Flujo: whoami → get_next_activity → claim_activity → (heartbeat cada pocos minutos) → upload_evidence → submit_for_review. " +
-        "Usa referencias legibles como WEB-12. Si un error trae next_step, haz eso a continuación. Usa el prompt work_on_next_task para instrucciones completas.",
+        "Usa referencias legibles como WEB-12. Si un error trae next_step, haz eso a continuación. Usa el prompt work_on_next_task para instrucciones completas. " +
+        "Elimina actividades solo ante una instrucción explícita: delete_activity es irreversible, requiere Admin o Super Admin y registra cada actividad eliminada, incluso subtareas, con datos del actor y de la actividad.",
     },
   );
 
@@ -663,6 +664,24 @@ export function buildMcpServer(ctx: AgentContext) {
       }),
   );
 
+  /* delete_activity */
+  tool(
+    "delete_activity",
+    {
+      title: "Eliminar actividad",
+      description:
+        "Elimina permanentemente una actividad y sus subtareas. Úsala solo ante una instrucción explícita; requiere rol Admin o Super Admin. La autorización se valida en backend y registra un evento inmutable activity.deleted por cada actividad eliminada, con actor, actividad y fecha. No se puede deshacer.",
+      scope: "work",
+      destructive: true,
+      input: { activity: z.string().describe(ACTIVITY_REF), idempotency_key: idemKey },
+    },
+    async (a) =>
+      idempotent(ctx, "delete_activity", a.idempotency_key, async () => {
+        const id = await resolveActivity(ctx, a.activity);
+        const deletedCount = await deleteActivity(ctx.actor, id, { via: "mcp", agentId: ctx.agent.id });
+        return { ok: true, activity: a.activity, activity_id: id, deleted_count: deletedCount, audit_event: "activity.deleted" };
+      }),
+  );
   /* create_project */
   tool(
     "create_project",

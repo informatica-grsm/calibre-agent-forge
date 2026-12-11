@@ -404,9 +404,65 @@ async function setAssignees(tx: Tx, projectId: string, activityId: string, userI
   await tx.insert(projectMembers).values(ids.map((userId) => ({ projectId, userId }))).onConflictDoNothing();
 }
 
-export async function deleteActivity(actor: Actor, activityId: string) {
+export async function deleteActivity(
+  actor: Actor,
+  activityId: string,
+  opts: { via?: "web" | "mcp"; agentId?: string | null } = {},
+) {
   assert(can.deleteActivity(actor));
-  await db.delete(activities).where(eq(activities.id, activityId));
+  return db.transaction(async (tx) => {
+    const [activity] = await tx
+      .select({ id: activities.id, projectId: activities.projectId, number: activities.number, title: activities.title })
+      .from(activities)
+      .where(eq(activities.id, activityId))
+      .for("update");
+    if (!activity) throw new DomainError("NOT_FOUND", "Actividad no encontrada");
+
+    // Snapshot every descendant before the FK cascade removes the subtree.
+    const deletedActivities = [activity];
+    let parentIds = [activity.id];
+    while (parentIds.length > 0) {
+      const children = await tx
+        .select({ id: activities.id, projectId: activities.projectId, number: activities.number, title: activities.title })
+        .from(activities)
+        .where(inArray(activities.parentId, parentIds))
+        .orderBy(asc(activities.id))
+        .for("update");
+      deletedActivities.push(...children);
+      parentIds = children.map((child) => child.id);
+    }
+
+    const projectIds = [...new Set(deletedActivities.map((deletedActivity) => deletedActivity.projectId))];
+    const projectRows = await tx
+      .select({ id: projects.id, key: projects.key })
+      .from(projects)
+      .where(inArray(projects.id, projectIds));
+    const projectKeys = new Map(projectRows.map((project) => [project.id, project.key]));
+
+    await tx.insert(events).values(
+      deletedActivities.map((deletedActivity) => {
+        const projectKey = projectKeys.get(deletedActivity.projectId);
+        if (!projectKey) throw new DomainError("NOT_FOUND", "Proyecto no encontrado");
+        return {
+          projectId: deletedActivity.projectId,
+          activityId: deletedActivity.id,
+          actorUserId: actor.id,
+          actorAgentId: opts.agentId ?? null,
+          via: opts.via ?? "web",
+          type: "activity.deleted",
+          payload: {
+            activityId: deletedActivity.id,
+            ref: projectKey + "-" + deletedActivity.number,
+            title: deletedActivity.title,
+            actorUserId: actor.id,
+            actorName: actor.name,
+          },
+        };
+      }),
+    );
+    await tx.delete(activities).where(eq(activities.id, activity.id));
+    return deletedActivities.length;
+  });
 }
 
 /* ───────────────────────── Búsqueda global (paleta de comandos) ───────────────────────── */

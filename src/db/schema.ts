@@ -304,7 +304,7 @@ export const events = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
-    activityId: uuid("activity_id").references(() => activities.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id").references(() => activities.id, { onDelete: "set null" }),
     actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
     actorAgentId: uuid("actor_agent_id").references(() => agents.id, { onDelete: "set null" }),
     via: eventViaEnum("via").notNull().default("web"),

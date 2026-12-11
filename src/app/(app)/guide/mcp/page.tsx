@@ -41,6 +41,7 @@ const TOOLS: [string, string, "read" | "work" | "comment", string?][] = [
   ["review_activity", "Aprueba o devuelve una actividad en Revisión.", "work", "Solo si su responsable es Admin"],
   ["create_activity", "Crea actividades nuevas en Inicio, con fecha límite y asignados por correo.", "work", "Solo si su responsable es Admin"],
   ["update_activity", "Edita una actividad: título, descripción, criterios, prioridad, fecha límite o asignados.", "work", "Solo si su responsable es Admin"],
+  ["delete_activity", "Elimina permanentemente una actividad y sus subtareas, con auditoría activity.deleted individual para cada una.", "work", "Solo Admin o Super Admin; irreversible"],
   ["list_users", "Lista las personas activas con nombre, correo y rol, para asignar por correo.", "read", "Solo si su responsable es Admin"],
   ["create_project", "Crea un proyecto con su encargado y asignados.", "work", "Solo si su responsable es Admin o Super Admin y el token no está limitado a proyectos"],
 ];
@@ -321,7 +322,7 @@ export default async function McpGuidePage() {
         </Chapter>
 
         <Chapter id="herramientas" title="Las herramientas">
-          <p>Estas son las 15 herramientas del servidor. Las de solo lectura nunca cambian nada.</p>
+          <p>Estas son las herramientas disponibles del servidor. Las de solo lectura nunca cambian nada.</p>
           <div className="overflow-x-auto rounded-xl border border-line-soft">
             <table className="w-full text-sm">
               <thead>

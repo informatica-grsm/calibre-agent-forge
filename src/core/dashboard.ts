@@ -341,7 +341,7 @@ export const FEED_KINDS = {
   reviews: ["activity.submit", "activity.approve", "activity.reject", "activity.reopen"],
   comments: ["comment.created"],
   evidence: ["evidence.added", "evidence.removed"],
-  edits: ["activity.created", "activity.updated", "activity.handover"],
+  edits: ["activity.created", "activity.updated", "activity.handover", "activity.deleted"],
   progress: ["activity.progress"],
 } as const;
 
@@ -400,9 +400,10 @@ export async function getActivityFeed(actor: Actor, raw: FeedQuery) {
       projectKey: projects.key,
       number: activities.number,
       title: activities.title,
+      payload: events.payload,
     })
     .from(events)
-    .innerJoin(activities, eq(activities.id, events.activityId))
+    .leftJoin(activities, eq(activities.id, events.activityId))
     .innerJoin(projects, eq(projects.id, events.projectId))
     .leftJoin(user, eq(user.id, events.actorUserId))
     .leftJoin(agents, eq(agents.id, events.actorAgentId))
@@ -416,11 +417,11 @@ export async function getActivityFeed(actor: Actor, raw: FeedQuery) {
     id: r.id,
     type: r.type,
     projectId: r.projectId,
-    activityId: r.activityId,
-    ref: `${r.projectKey}-${r.number}`,
-    title: r.title,
-    actorUserId: r.actorUserId,
-    actorName: r.actorName,
+    activityId: r.activityId ?? (typeof r.payload.activityId === "string" ? r.payload.activityId : null),
+    ref: r.number === null ? String(r.payload.ref ?? "") || null : `${r.projectKey}-${r.number}`,
+    title: r.title ?? (String(r.payload.title ?? "") || null),
+    actorUserId: r.actorUserId ?? (typeof r.payload.actorUserId === "string" ? r.payload.actorUserId : null),
+    actorName: typeof r.payload.actorName === "string" ? r.payload.actorName : r.actorName,
     agentName: r.agentName,
     fromPhase: r.fromPhase,
     toPhase: r.toPhase,

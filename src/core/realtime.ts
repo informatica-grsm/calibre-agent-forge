@@ -47,6 +47,7 @@ async function enrich(id: string): Promise<LiveEvent | null> {
       projectKey: projects.key,
       number: activities.number,
       title: activities.title,
+      payload: events.payload,
     })
     .from(events)
     .leftJoin(user, eq(user.id, events.actorUserId))
@@ -60,8 +61,8 @@ async function enrich(id: string): Promise<LiveEvent | null> {
     type: row.type,
     projectId: row.projectId,
     activityId: row.activityId,
-    ref: row.projectKey && row.number ? `${row.projectKey}-${row.number}` : null,
-    title: row.title,
+    ref: row.projectKey && row.number ? `${row.projectKey}-${row.number}` : String(row.payload.ref ?? "") || null,
+    title: row.title ?? (String(row.payload.title ?? "") || null),
     actorUserId: row.actorUserId,
     actorName: row.actorName,
     agentName: row.agentName,
