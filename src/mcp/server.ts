@@ -177,6 +177,7 @@ export function buildMcpServer(ctx: AgentContext) {
       instructions:
         "Tablero Kanban para agentes. Flujo: whoami → get_next_activity → claim_activity → (heartbeat cada pocos minutos) → upload_evidence → submit_for_review. " +
         "Usa referencias legibles como WEB-12. Si un error trae next_step, haz eso a continuación. Usa el prompt work_on_next_task para instrucciones completas. " +
+        "Si whoami indica rol QA: puedes editar, mover, comentar, evidenciar y devolver (review_activity reject) cualquier actividad, pero no aprobar ni eliminar; para probar sin mover la tarjeta usa start_session con kind qa. " +
         "Elimina actividades solo ante una instrucción explícita: delete_activity es irreversible, requiere Admin o Super Admin y registra cada actividad eliminada, incluso subtareas, con datos del actor y de la actividad.",
     },
   );
@@ -592,7 +593,7 @@ export function buildMcpServer(ctx: AgentContext) {
     {
       title: "Mover a otra columna",
       description:
-        "Mueve una actividad a otra columna de la MISMA fase (p. ej. de «Revisión» a «QA», ambas de la fase REVISION). Pueden hacerlo los asignados de la actividad y los Admin. Para cambiar de fase usa claim_activity, submit_for_review, review_activity o release_activity.",
+        "Mueve una actividad a otra columna de la MISMA fase (p. ej. de «Revisión» a «QA», ambas de la fase REVISION). Pueden hacerlo los asignados de la actividad, los Admin y los QA. Para cambiar de fase usa claim_activity, submit_for_review, review_activity o release_activity.",
       scope: "work",
       input: {
         activity: z.string().describe(ACTIVITY_REF),
@@ -622,7 +623,7 @@ export function buildMcpServer(ctx: AgentContext) {
     "set_due_date",
     {
       title: "Fijar fecha límite",
-      description: "Pone o cambia la fecha límite de una actividad (due_at: null la quita). La puede fijar quien la tiene asignada o un Admin; no hace falta ser Admin.",
+      description: "Pone o cambia la fecha límite de una actividad (due_at: null la quita). La puede fijar quien la tiene asignada, un Admin o un QA; no hace falta ser Admin.",
       scope: "work",
       input: { activity: z.string().describe(ACTIVITY_REF), due_at: dueAtField.nullable(), idempotency_key: idemKey },
     },
