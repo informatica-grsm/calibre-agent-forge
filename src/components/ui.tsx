@@ -23,6 +23,7 @@ export type RunKindName = keyof typeof RUN_KIND_LABEL;
 export const ROLE_LABEL = {
   SUPER_ADMIN: "Super Admin",
   ADMIN: "Admin",
+  QA: "QA",
   VIEWER: "Visor",
   WORKER: "Trabajador",
 } as const;

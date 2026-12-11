@@ -8,6 +8,7 @@ import {
   canChangePhase,
   canComment,
   isAdminOrAbove,
+  isAdminOrQA,
   resolveTransition,
   TRANSITION_LABEL,
   type Actor,
@@ -189,7 +190,7 @@ export function ActivityPanel({
                 {type === "reopen" ? `Reabrir en ${target.name}` : TRANSITION_LABEL[type]}
               </button>
             ))}
-            {isAdminOrAbove(actor) && (
+            {isAdminOrQA(actor) && (
               <button className="btn btn-ghost ml-auto" onClick={() => setEditing(true)}>
                 Editar
               </button>
@@ -334,6 +335,7 @@ export function ActivityPanel({
           column={column}
           people={people}
           canEdit
+          canDelete={isAdminOrAbove(actor)}
           onClose={() => setEditing(false)}
           onDeleted={close}
         />

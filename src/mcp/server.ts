@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { activities, activityAssignees, columns, EVIDENCE_TYPES, events, idempotencyKeys, PHASES, PRIORITIES, projects, runs, user, type Phase } from "@/db/schema";
 import { listProjects, createActivity, createProject, createSubtask, deleteActivity, getBoard, setActivityDueDate, updateActivity } from "@/core/board";
-import { DomainError, isAdminOrAbove, seesEverything } from "@/core/permissions";
+import { DomainError, isAdminOrAbove, isAdminOrQA, seesEverything } from "@/core/permissions";
 import type { AgentContext } from "@/core/tokens";
 import { addComment, addEvidence, endSession, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, reorderActivity, startSession, transition } from "@/core/workflow";
 
@@ -224,6 +224,8 @@ export function buildMcpServer(ctx: AgentContext) {
         leaseMinutes: LEASE_MINUTES,
         projects: list.map((p) => ({ key: p.key, name: p.name })),
         canReview: isAdminOrAbove(ctx.actor),
+        canReject: isAdminOrQA(ctx.actor),
+        canEditActivities: isAdminOrQA(ctx.actor),
         canCreateActivities: isAdminOrAbove(ctx.actor),
         canCreateProjects: isAdminOrAbove(ctx.actor) && !ctx.projectIds,
         canListUsers: isAdminOrAbove(ctx.actor),
@@ -518,7 +520,7 @@ export function buildMcpServer(ctx: AgentContext) {
     "review_activity",
     {
       title: "Revisar actividad",
-      description: "Aprueba (REVISION → FIN) o devuelve (REVISION → PROCESO) una actividad. Solo si el responsable de este agente es Admin o Super Admin. Devolver exige motivo.",
+      description: "Aprueba (REVISION → FIN) o devuelve (REVISION → PROCESO) una actividad. Aprobar solo si el responsable de este agente es Admin o Super Admin; devolver también si es QA. Devolver exige motivo.",
       scope: "work",
       input: {
         activity: z.string().describe(ACTIVITY_REF),
@@ -670,7 +672,7 @@ export function buildMcpServer(ctx: AgentContext) {
     {
       title: "Editar actividad",
       description:
-        "Edita una actividad existente: solo cambia los campos que envías, el resto se conserva. due_at: null quita la fecha límite; assignee_emails reemplaza a todos los asignados. Solo si el responsable de este agente es Admin o Super Admin.",
+        "Edita una actividad existente: solo cambia los campos que envías, el resto se conserva. due_at: null quita la fecha límite; assignee_emails reemplaza a todos los asignados. Solo si el responsable de este agente es Admin, QA o Super Admin.",
       scope: "work",
       input: {
         activity: z.string().describe(ACTIVITY_REF),
