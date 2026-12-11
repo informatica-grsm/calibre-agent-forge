@@ -83,7 +83,7 @@ export function NavIcon({ href, className = "" }: { href: string; className?: st
 export function Nav({ items }: { items: Item[] }) {
   const path = usePathname();
   return (
-    <nav aria-label="Principal" className="hidden items-center gap-1 md:flex">
+    <nav aria-label="Principal" className="hidden items-center gap-1 lg:flex">
       {items.map((i) => {
         const active = isActive(path, i.href);
         return (
@@ -91,10 +91,10 @@ export function Nav({ items }: { items: Item[] }) {
             key={i.href}
             href={i.href}
             aria-current={active ? "page" : undefined}
-            className={`relative rounded-lg px-3 py-1.5 text-sm transition-colors ${active ? "text-ink" : "text-ink-2 hover:text-ink"}`}
+            className={`relative rounded-lg px-2.5 py-1.5 text-sm transition-colors xl:px-3 ${active ? "text-ink" : "text-ink-2 hover:text-ink"}`}
           >
             {i.label}
-            {active && <span className="absolute inset-x-3 -bottom-[13px] h-[2px] rounded bg-gold" aria-hidden />}
+            {active && <span className="absolute inset-x-2.5 -bottom-[13px] h-[2px] rounded bg-gold xl:inset-x-3" aria-hidden />}
           </Link>
         );
       })}
@@ -136,7 +136,7 @@ export function MobileDock({ items, extra, user }: { items: Item[]; extra: Item[
 
   return (
     <>
-      <nav aria-label="Principal" className="fixed inset-x-3 bottom-[max(.75rem,env(safe-area-inset-bottom))] z-40 md:hidden">
+      <nav aria-label="Principal" className="fixed inset-x-3 bottom-[max(.75rem,env(safe-area-inset-bottom))] z-40 lg:hidden">
         <div className="dock relative mx-auto flex max-w-md items-stretch justify-between rounded-[22px] px-1.5 pb-1 pt-2">
           {/* Bisel con marcas de minutos */}
           <svg className="pointer-events-none absolute left-6 right-6 top-0 h-1.5" preserveAspectRatio="none" viewBox="0 0 100 6" aria-hidden>
@@ -151,7 +151,7 @@ export function MobileDock({ items, extra, user }: { items: Item[]; extra: Item[
                 <span className={`grid h-10 w-10 place-items-center rounded-full transition-all duration-300 ease-out ${active ? "dock-crown -translate-y-3.5" : ""}`}>
                   <NavIcon href={i.href} className={active ? "text-gold" : "text-ink-2"} />
                 </span>
-                <span className={`text-[.62rem] leading-none tracking-wide transition-all duration-300 ${active ? "-translate-y-2 font-medium text-ink" : "text-ink-3"}`}>{i.label}</span>
+                <span className={`w-full truncate px-0.5 text-center text-[.62rem] leading-none tracking-wide transition-all duration-300 ${active ? "-translate-y-2 font-medium text-ink" : "text-ink-3"}`}>{i.label}</span>
                 <span className={`dock-jewel absolute bottom-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rotate-45 transition-opacity duration-300 ${active ? "opacity-100" : "opacity-0"}`} aria-hidden />
               </>
             );
@@ -180,7 +180,7 @@ export function MobileDock({ items, extra, user }: { items: Item[]; extra: Item[
       </nav>
 
       {open && (
-        <div className="fixed inset-0 z-30 md:hidden" role="dialog" aria-modal="true" aria-label="Más opciones">
+        <div className="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Más opciones">
           <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/35 backdrop-blur-[3px]" onClick={() => setOpen(false)} />
           <div ref={sheet} className="sheet-in plate absolute inset-x-3 bottom-[calc(max(.75rem,env(safe-area-inset-bottom))+5.5rem)] mx-auto max-w-md overflow-hidden p-2">
             <Link href="/profile" className="flex items-center gap-3 rounded-xl p-3 hover:bg-lume-soft">

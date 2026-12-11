@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { paletteSearchAction } from "@/app/actions";
+import { paletteSearchAction, signOutAction } from "@/app/actions";
 import { PHASE_LABEL, PriorityJewel } from "./ui";
 import type { Phase, Priority } from "@/db/schema";
 import { SHORTCUTS } from "./shortcuts";
@@ -94,6 +94,8 @@ export function CommandPalette({ nav }: { nav: { href: string; label: string }[]
         : []),
       ...nav.filter((n) => match(n.label) || match("ir a")).map((n) => ({ id: `n-${n.href}`, group: "Ir a", label: n.label, hint: n.href, run: go(n.href) })),
       ...[{ id: "theme", group: "Acciones", label: "Cambiar modo claro / oscuro", run: () => { toggleTheme(); close(); } }].filter((x) => match(x.label) || match("tema")),
+      // Salir sigue disponible en toda anchura, aunque la cabecera compacta lo oculte.
+      ...[{ id: "signout", group: "Acciones", label: "Cerrar sesión", run: () => { close(); void signOutAction(); } }].filter((x) => match(x.label) || match("salir")),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, results, nav]);
@@ -202,7 +204,7 @@ export function PaletteButton() {
       aria-label="Abrir paleta de comandos (Ctrl + K)"
     >
       Buscar…
-      <kbd className="rounded border border-line px-1 font-mono text-[.6rem]">Ctrl K</kbd>
+      <kbd className="hidden rounded border border-line px-1 font-mono text-[.6rem] xl:inline">Ctrl K</kbd>
     </button>
   );
 }

@@ -46,7 +46,7 @@ export default async function AgentsPage({ searchParams }: PageProps<"/agents">)
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="engraved">Agentes de IA</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Movimientos registrados</h1>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Movimientos registrados</h1>
           <p className="mt-1 max-w-2xl text-sm text-ink-2">
             Cada agente actúa en nombre de un responsable humano. Al tomar una actividad se indica qué agente la ejecuta, y queda trazado en sus ejecuciones.
           </p>
@@ -75,7 +75,7 @@ export default async function AgentsPage({ searchParams }: PageProps<"/agents">)
             const s = stats.find((x) => x.agentId === a.id);
             const reviewed = (s?.approved ?? 0) + (s?.rejected ?? 0);
             return (
-              <li key={a.id} className={`plate relative p-5 pt-6 ${a.active ? "" : "opacity-60"}`}>
+              <li key={a.id} className={`plate relative p-4 pt-6 sm:p-5 sm:pt-6 ${a.active ? "" : "opacity-60"}`}>
                 <Screws />
                 <div className="flex items-center gap-3">
                   <Gear size={34} className={s?.running ? "anim-spin-slow text-lume" : "text-ink-3"} />
@@ -88,7 +88,7 @@ export default async function AgentsPage({ searchParams }: PageProps<"/agents">)
                   </div>
                   {a.archivedAt ? <span className="engraved">Archivado</span> : canManage(a.ownerUserId) && <AgentToggle id={a.id} active={a.active} />}
                 </div>
-                <dl className="mt-4 grid grid-cols-4 gap-2 border-t border-line-soft pt-3 font-mono">
+                <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line-soft pt-3 font-mono sm:grid-cols-4 sm:gap-2">
                   <Stat label="Ejec." value={s?.total ?? 0} />
                   <Stat label="Activas" value={s?.running ?? 0} />
                   <Stat label="1ª aprob." value={reviewed ? `${Math.round(((s?.approved ?? 0) / reviewed) * 100)}%` : "—"} />
@@ -124,7 +124,7 @@ export default async function AgentsPage({ searchParams }: PageProps<"/agents">)
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div>
-      <dd className="text-lg">{value}</dd>
+      <dd className="text-base sm:text-lg">{value}</dd>
       <dt className="engraved !text-[.58rem]">{label}</dt>
     </div>
   );
