@@ -49,12 +49,20 @@ const serverRecentsSnapshot = () => "";
 /** Hammer drawn on the same thin-stroke grid as the brand gear; the head is lightly filled. */
 function Hammer({ size = 22, animated = false }: { size?: number; animated?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-      <g className={animated ? "anim-hammer" : undefined}>
-        <g transform="rotate(38 12 12)" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="6.2" y="3" width="11.6" height="6" rx="1.5" strokeWidth="1.5" fill="currentColor" fillOpacity=".18" />
-          <path d="M12 9v12" strokeWidth="2" />
-          <path d="M9 6h6" strokeWidth="1" opacity=".6" />
+    <svg width={size} height={size} viewBox="0 0 24 24" overflow="visible" aria-hidden>
+      {animated && (
+        <g className="anim-sparks" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" fill="none">
+          <path d="M21.6 11.4l2.2-1.4M22 13.8h2.6M21.6 16.2l2.2 1.4M20.6 9.4l.6-1.8" />
+        </g>
+      )}
+      {/* Rotates around the grip end so the head does the swinging, not the handle. */}
+      <g transform="translate(2.4 2.4) scale(.8)">
+        <g className={animated ? "anim-hammer" : undefined}>
+          <g transform="rotate(38 12 12)" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="6.2" y="3" width="11.6" height="6" rx="1.5" strokeWidth="1.5" fill="currentColor" fillOpacity=".18" />
+            <path d="M12 9v12" strokeWidth="2" />
+            <path d="M9 6h6" strokeWidth="1" opacity=".6" />
+          </g>
         </g>
       </g>
     </svg>
