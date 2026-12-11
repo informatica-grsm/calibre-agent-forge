@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ActivityDetail } from "@/core/workflow";
 import { withBase } from "@/lib/base-path";
+import { evidenceIcon, Icon, IconButton, IconLink } from "./icons";
 
 type Evidence = ActivityDetail["evidences"][number];
 type RunSummary = ActivityDetail["runs"][number];
@@ -59,25 +60,23 @@ function formatText(value: string, evidence: Evidence) {
 }
 
 function FileGlyph({ evidence }: { evidence: Evidence }) {
-  const label = evidence.mime?.includes("pdf")
-    ? "PDF"
-    : evidence.mime?.startsWith("video/")
-      ? "VID"
-      : evidence.mime?.startsWith("text/")
-        ? "TXT"
-        : evidence.type === "link" || evidence.type === "pr"
-          ? "↗"
-          : evidence.type === "image"
-            ? "IMG"
-            : "FILE";
   return (
-    <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line-soft bg-bg-deep font-mono text-xs font-semibold text-lume">
-      {label}
+    <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line-soft bg-bg-deep text-lume">
+      <Icon name={evidenceIcon(evidence)} size={22} />
     </span>
   );
 }
 
 type MediaState = "idle" | "loading" | "ready" | "error";
+
+function initialFileState(evidence: Evidence | null): MediaState {
+  if (!evidence?.hasFile || !isTextFile(evidence)) return "idle";
+  return evidence.size === 0 ? "ready" : "loading";
+}
+
+function initialPreview(evidence: Evidence | null) {
+  return evidence?.hasFile && isTextFile(evidence) && evidence.size === 0 ? "" : null;
+}
 
 function PreviewStatus({
   state,
@@ -130,14 +129,30 @@ export function EvidenceViewer({
   const image = evidence?.type === "image" && evidence.hasFile;
   const [fitImage, setFitImage] = useState(true);
   const [imageScale, setImageScale] = useState(1);
-  const [filePreview, setFilePreview] = useState<string | null>(null);
-  const [fileState, setFileState] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [mediaState, setMediaState] = useState<MediaState>("idle");
+  const [filePreview, setFilePreview] = useState<string | null>(initialPreview(evidence));
+  const [fileState, setFileState] = useState<MediaState>(initialFileState(evidence));
+  const [mediaState, setMediaState] = useState<MediaState>(image || pdf || video ? "loading" : "idle");
   const [mediaRetry, setMediaRetry] = useState(0);
   const [fileTruncated, setFileTruncated] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [wrapLines, setWrapLines] = useState(true);
   const [copyMessage, setCopyMessage] = useState("");
+  const [shownId, setShownId] = useState(evidence?.id ?? null);
+
+  // Reset per-evidence state while rendering (React-recommended; avoids setState in an effect).
+  if ((evidence?.id ?? null) !== shownId) {
+    setShownId(evidence?.id ?? null);
+    setFitImage(true);
+    setImageScale(1);
+    setFilePreview(initialPreview(evidence));
+    setFileState(initialFileState(evidence));
+    setFileTruncated(false);
+    setWrapLines(true);
+    setCopyMessage("");
+    setMediaState(image || pdf || video ? "loading" : "idle");
+    setMediaRetry(0);
+    setRetryCount(0);
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -151,21 +166,8 @@ export function EvidenceViewer({
   }, [open]);
 
   useEffect(() => {
-    setFitImage(true);
-    setImageScale(1);
-    setFilePreview(null);
-    setFileState("idle");
-    setFileTruncated(false);
-    setWrapLines(true);
-    setCopyMessage("");
-    setMediaState(image || pdf || video ? "loading" : "idle");
-    setMediaRetry(0);
-  }, [evidence?.id, image, pdf, video]);
-
-  useEffect(() => {
     if (!pdf || !evidence?.hasFile) return;
     const controller = new AbortController();
-    setMediaState("loading");
     fetch(withBase(`/api/evidence/${evidence.id}?retry=${mediaRetry}`), {
       headers: { Range: "bytes=0-0" },
       signal: controller.signal,
@@ -184,17 +186,8 @@ export function EvidenceViewer({
   }, [evidence?.id, evidence?.hasFile, mediaRetry, pdf]);
 
   useEffect(() => {
-    if (!evidence?.hasFile || !isTextFile(evidence)) return;
-    if (evidence.size === 0) {
-      setFilePreview("");
-      setFileTruncated(false);
-      setFileState("ready");
-      return;
-    }
+    if (!evidence?.hasFile || !isTextFile(evidence) || evidence.size === 0) return;
     const controller = new AbortController();
-    setFileState("loading");
-    setFilePreview(null);
-    setFileTruncated(false);
 
     fetch(withBase(`/api/evidence/${evidence.id}`), {
       headers: { Range: `bytes=0-${MAX_TEXT_PREVIEW_BYTES - 1}` },
@@ -270,6 +263,8 @@ export function EvidenceViewer({
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}
       onKeyDown={(event) => {
+        // Esc closes only the viewer; keep the surrounding activity panel's window-level Esc handler from also firing.
+        if (event.key === "Escape") event.stopPropagation();
         const target = event.target;
         const reservesArrowKeys =
           target instanceof HTMLElement &&
@@ -292,87 +287,75 @@ export function EvidenceViewer({
       className="m-auto h-[min(90dvh,56rem)] w-[min(72rem,calc(100vw-2rem))] max-w-none overflow-hidden rounded-2xl border border-line-soft bg-bg p-0 text-ink shadow-lift backdrop:bg-bg-deep/80 backdrop:backdrop-blur-sm max-sm:m-0 max-sm:h-[100dvh] max-sm:max-h-none max-sm:w-screen max-sm:rounded-none"
     >
       <div className="flex h-full min-h-0 flex-col">
-        <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-line-soft p-4 sm:p-5">
-          <div className="flex min-w-0 items-start gap-3">
+        <header className="shrink-0 border-b border-line-soft bg-bg-deep/60">
+          <div className="flex items-start gap-3 p-3 sm:p-4">
             <FileGlyph evidence={evidence} />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="engraved">{TYPE_LABEL[evidence.type]}</p>
-              <h2 id={titleId} ref={titleRef} tabIndex={-1} className="mt-1 break-words text-base font-semibold outline-none sm:text-lg">
+              <h2 id={titleId} ref={titleRef} tabIndex={-1} className="mt-0.5 line-clamp-2 break-words text-base font-semibold leading-snug outline-none sm:text-lg">
                 {evidence.title}
               </h2>
-              <p className="mt-1 text-xs text-ink-3">
-                {evidence.authorName ?? "—"} · {formatDate(evidence.createdAt)}
-                {activeRun?.agentName ? ` · ${activeRun.agentName}` : ""}
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ink-3">
+                <span className="inline-flex items-center gap-1.5"><Icon name="user" size={13} />{evidence.authorName ?? "—"}</span>
+                <span className="inline-flex items-center gap-1.5"><Icon name="clock" size={13} />{formatDate(evidence.createdAt)}</span>
+                {activeRun?.agentName && <span className="inline-flex items-center gap-1.5"><Icon name="pulse" size={13} />{activeRun.agentName}</span>}
               </p>
             </div>
+            <IconButton icon="close" label="Cerrar visor" onClick={() => dialogRef.current?.close()} />
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <span className="min-w-16 text-center font-mono text-xs text-ink-3" aria-live="polite">
-              {index + 1} de {items.length}
+          <div className="flex flex-wrap items-center gap-1 border-t border-line-soft px-2 py-1 sm:px-3">
+            <IconButton icon="chevronLeft" label="Evidencia anterior" disabled={index <= 0} onClick={() => navigate(-1)} />
+            <span className="min-w-14 text-center font-mono text-xs text-ink-2" aria-live="polite">
+              {index + 1} / {items.length}
             </span>
-            <button type="button" className="btn btn-ghost min-h-11 min-w-11 justify-center px-3" aria-label="Evidencia anterior" disabled={index <= 0} onClick={() => navigate(-1)}>
-              ←
-            </button>
-            <button type="button" className="btn btn-ghost min-h-11 min-w-11 justify-center px-3" aria-label="Evidencia siguiente" disabled={index < 0 || index >= items.length - 1} onClick={() => navigate(1)}>
-              →
-            </button>
-            {downloadUrl && (
-              <a className="btn btn-ghost min-h-11 justify-center px-3" href={downloadUrl} download>
-                Descargar
-              </a>
-            )}
-            {openUrl && (
-              <a className="btn btn-ghost min-h-11 justify-center px-3" href={openUrl} target="_blank" rel="noopener noreferrer nofollow">
-                Abrir en pestaña
-              </a>
-            )}
-            {canCopy && (
-              <>
-                <button type="button" className="btn btn-ghost min-h-11 justify-center px-3" aria-label="Copiar texto" onClick={copyText}>
-                  Copiar
+            <IconButton icon="chevronRight" label="Evidencia siguiente" disabled={index < 0 || index >= items.length - 1} onClick={() => navigate(1)} />
+            <span aria-hidden className="mx-1 h-6 w-px bg-line-soft" />
+            {downloadUrl && <IconLink icon="download" label="Descargar" href={downloadUrl} download />}
+            {openUrl && <IconLink icon="external" label="Abrir en pestaña nueva" href={openUrl} target="_blank" rel="noopener noreferrer nofollow" />}
+            {canCopy && <IconButton icon={copyMessage === "Copiado" ? "check" : "copy"} label="Copiar texto" onClick={copyText} />}
+            <span className="text-xs text-ink-3" role="status">{copyMessage}</span>
+            {image && (
+              <div className="ml-auto flex items-center gap-1">
+                <IconButton icon="fit" label="Ajustar a la pantalla" aria-pressed={fitImage && imageScale === 1} onClick={() => { setFitImage(true); setImageScale(1); }} />
+                <button
+                  type="button"
+                  aria-label="Tamaño real"
+                  title="Tamaño real"
+                  aria-pressed={!fitImage}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-transparent font-mono text-xs text-ink-2 transition-colors hover:border-line-soft hover:bg-lume-soft aria-pressed:border-gold-soft aria-pressed:bg-lume-soft aria-pressed:text-lume focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lume)]"
+                  onClick={() => { setFitImage(false); setImageScale(1); }}
+                >
+                  1:1
                 </button>
-                <span className="text-xs text-ink-3" aria-live="polite">{copyMessage}</span>
-              </>
+                <IconButton icon="zoomOut" label="Alejar imagen" onClick={() => zoom(-1)} />
+                <span className="min-w-12 text-center font-mono text-xs text-ink-3" aria-live="polite">{Math.round(imageScale * 100)}%</span>
+                <IconButton icon="zoomIn" label="Acercar imagen" onClick={() => zoom(1)} />
+              </div>
             )}
-            <button type="button" className="btn btn-ghost min-h-11 justify-center px-3" aria-label="Cerrar visor" onClick={() => dialogRef.current?.close()}>
-              Cerrar
-            </button>
+            {(textRecord || uploadedText) && (
+              <IconButton icon="wrap" label="Ajustar líneas" className="ml-auto" aria-pressed={wrapLines} onClick={() => setWrapLines((value) => !value)} />
+            )}
           </div>
         </header>
 
         <div className="min-h-0 flex-1 p-4 sm:p-6">
           {image && fileUrl && (
-            <div className="flex min-h-full flex-col items-center justify-center gap-3">
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button type="button" className="btn btn-ghost min-h-11 px-3" aria-pressed={fitImage} onClick={() => { setFitImage(true); setImageScale(1); }}>
-                  Ajustar
-                </button>
-                <button type="button" className="btn btn-ghost min-h-11 px-3" aria-pressed={!fitImage} onClick={() => { setFitImage(false); setImageScale(1); }}>
-                  Tamaño real
-                </button>
-                <button type="button" className="btn btn-ghost min-h-11 min-w-11 justify-center px-3" aria-label="Alejar imagen" onClick={() => zoom(-1)}>
-                  −
-                </button>
-                <span className="min-w-12 text-center font-mono text-xs text-ink-3" aria-live="polite">{Math.round(imageScale * 100)}%</span>
-                <button type="button" className="btn btn-ghost min-h-11 min-w-11 justify-center px-3" aria-label="Acercar imagen" onClick={() => zoom(1)}>
-                  +
-                </button>
-              </div>
+            <div className="flex h-full min-h-0 flex-col items-center gap-3">
               <button
                 type="button"
-                className="flex min-h-0 max-w-full items-center justify-center overflow-auto rounded-xl bg-bg-deep p-2"
+                className={`min-h-0 w-full flex-1 rounded-xl bg-bg-deep p-2 ${fitImage && imageScale === 1 ? "flex items-center justify-center overflow-hidden" : "overflow-auto"}`}
                 aria-label="Acercar o alejar imagen"
                 onClick={() => zoom(imageScale >= 2 ? -1 : 1)}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- privada; la API conserva autorización y nosniff */}
                 {mediaState !== "error" && (
+                  // eslint-disable-next-line @next/next/no-img-element -- privada; la API conserva autorización y nosniff
                   <img
                     src={mediaUrl ?? fileUrl}
                     alt={evidence.title}
                     onLoad={() => setMediaState("ready")}
                     onError={() => setMediaState("error")}
-                    className={fitImage ? "max-h-[68dvh] max-w-full object-contain" : "max-h-none max-w-none object-contain"}
-                    style={{ transform: `scale(${imageScale})`, transformOrigin: "center center" }}
+                    className={fitImage && imageScale === 1 ? "max-h-full max-w-full object-contain" : "mx-auto max-w-none"}
+                    style={fitImage && imageScale === 1 ? undefined : fitImage ? { width: `${imageScale * 100}%`, height: "auto" } : { zoom: imageScale }}
                   />
                 )}
               </button>
@@ -403,11 +386,6 @@ export function EvidenceViewer({
 
           {textRecord && (
             <div className="flex h-full min-h-[50vh] flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="btn btn-ghost min-h-11 px-3" aria-pressed={wrapLines} onClick={() => setWrapLines((value) => !value)}>
-                  Ajustar líneas
-                </button>
-              </div>
               <pre className={`min-h-0 flex-1 overflow-auto rounded-lg bg-bg-deep p-4 font-mono text-sm text-ink-2 ${wrapLines ? "whitespace-pre-wrap break-words" : "whitespace-pre"}`}>
                 {textContent || "Sin contenido"}
               </pre>
@@ -416,16 +394,11 @@ export function EvidenceViewer({
 
           {uploadedText && (
             <div className="flex h-full min-h-[50vh] flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="btn btn-ghost min-h-11 px-3" aria-pressed={wrapLines} onClick={() => setWrapLines((value) => !value)}>
-                  Ajustar líneas
-                </button>
-              </div>
               {fileState === "loading" && <p className="animate-pulse rounded-lg bg-bg-deep p-4 text-sm text-ink-3" role="status">Cargando vista previa…</p>}
               {fileState === "error" && (
                 <div className="rounded-lg border border-line-soft p-4" role="alert">
                   <p className="text-sm">No se pudo cargar la vista previa.</p>
-                  <button type="button" className="btn btn-ghost mt-3 min-h-11 px-3" onClick={() => setRetryCount((value) => value + 1)}>
+                  <button type="button" className="btn btn-ghost mt-3 min-h-11 px-3" onClick={() => { setFileState("loading"); setFilePreview(null); setRetryCount((value) => value + 1); }}>
                     Reintentar
                   </button>
                 </div>

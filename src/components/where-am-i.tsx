@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Icon } from "./icons";
 
 /** Proyecto visible mínimo para ubicarse (lo carga el layout en servidor). */
 export type WhereProject = { id: string; key: string; name: string };
@@ -45,18 +46,44 @@ function parseRecents(raw: string | null, validIds: Set<string>): string[] {
 
 const serverRecentsSnapshot = () => "";
 
-/** Martillito propio, mismo trazo fino que el engranaje de la marca. */
+/** Hammer drawn on the same thin-stroke grid as the brand gear; the head is lightly filled. */
 function Hammer({ size = 22, animated = false }: { size?: number; animated?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <g className={animated ? "anim-hammer" : undefined}>
-        <rect x="2.6" y="6" width="10.5" height="5.4" rx="1.3" transform="rotate(-32 7.8 8.7)" fill="currentColor" />
-        <line x1="10.6" y1="11.4" x2="19.6" y2="20" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-        <path d="M3.4 4.4c1.2.4 2.3 1 3.1 1.9" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        <g transform="rotate(38 12 12)" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="6.2" y="3" width="11.6" height="6" rx="1.5" strokeWidth="1.5" fill="currentColor" fillOpacity=".18" />
+          <path d="M12 9v12" strokeWidth="2" />
+          <path d="M9 6h6" strokeWidth="1" opacity=".6" />
+        </g>
       </g>
     </svg>
   );
 }
+
+/** Dial ring around the trigger: 36 ticks, the 12 main ones longer, like the dashboard dials. */
+function DialTicks() {
+  return (
+    <svg className="pointer-events-none absolute inset-0" viewBox="0 0 48 48" aria-hidden>
+      <circle cx="24" cy="24" r="23" fill="none" stroke="var(--gold-soft)" strokeWidth="1" />
+      {Array.from({ length: 36 }).map((_, i) => (
+        <line
+          key={i}
+          x1="24"
+          y1={i % 3 === 0 ? 2.8 : 3.6}
+          x2="24"
+          y2="5"
+          stroke="var(--ink-3)"
+          strokeOpacity={i % 3 === 0 ? 0.65 : 0.3}
+          strokeWidth={i % 3 === 0 ? 0.9 : 0.6}
+          transform={`rotate(${i * 10} 24 24)`}
+        />
+      ))}
+    </svg>
+  );
+}
+
+const KEYCAP = "rounded border border-line-soft bg-bg-deep px-1.5 py-px font-mono text-[.65rem] text-ink-2";
 
 /**
  * Widget flotante «¿Dónde estoy?»: botón con martillito siempre visible en las
@@ -140,15 +167,17 @@ export function WhereAmI({ projects, running, userId }: { projects: WhereProject
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // Capture phase + stop: Esc closes only this popover, not the activity panel behind it.
+        e.stopPropagation();
         setOpen(false);
         buttonRef.current?.focus();
       }
     };
     window.addEventListener("pointerdown", onPointer);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("pointerdown", onPointer);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
@@ -179,7 +208,9 @@ export function WhereAmI({ projects, running, userId }: { projects: WhereProject
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const linkClass = "flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-lume-soft";
+  const linkClass = "group flex min-h-10 items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-lume-soft focus-visible:outline-2 focus-visible:outline-[var(--lume)]";
+  const keyChip = "shrink-0 rounded-md border border-gold-soft px-1.5 py-0.5 font-mono text-[.7rem] tracking-wider text-gold";
+  const heading = "engraved flex items-center gap-1.5 !text-[.62rem]";
 
   return (
     <div ref={rootRef} className={`fixed bottom-20 right-4 print:hidden md:bottom-6 md:right-6 ${open ? "z-[60]" : "z-40"}`}>
@@ -190,72 +221,80 @@ export function WhereAmI({ projects, running, userId }: { projects: WhereProject
           role="dialog"
           aria-label="¿Dónde estoy?"
           tabIndex={-1}
-          className="plate absolute bottom-[calc(100%+10px)] right-0 w-[280px] max-w-[calc(100vw-2rem)] p-4 shadow-lift focus:outline-none"
+          className="plate absolute bottom-[calc(100%+12px)] right-0 w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden border border-gold-soft shadow-lift focus:outline-none"
           style={{ animation: "sheet-in .22s cubic-bezier(.2,.9,.3,1.1)", transformOrigin: "bottom right" }}
         >
-          <section className="space-y-1">
-            <h2 className="engraved !text-[.6rem]">Proyecto actual</h2>
-            {currentProject ? (
-              <p className="text-sm">
-                <span className="font-mono tracking-widest text-gold">{currentProject.key}</span>{" "}
-                <span className="font-medium">{currentProject.name}</span>
-              </p>
-            ) : (
-              <p className="text-sm text-ink-2">{AREA_LABEL[pathname] ?? "Calibre"}</p>
-            )}
-          </section>
+          <div className="flex items-center justify-between gap-2 border-b border-line-soft bg-bg-deep/60 px-4 py-2.5">
+            <span className="engraved !text-[.65rem] !text-gold">¿Dónde estoy?</span>
+            <span className="inline-flex items-center gap-1 text-[.65rem] text-ink-3">
+              <kbd className={KEYCAP}>g</kbd>
+              <kbd className={KEYCAP}>w</kbd>
+            </span>
+          </div>
 
-          {openActivity && (
-            <section className="mt-3.5 space-y-1 border-t border-line-soft pt-3">
-              <h2 className="engraved !text-[.6rem]">Actividad abierta</h2>
-              <p className="text-sm">
-                <span className="font-mono text-xs text-gold">
-                  {openActivity.projectKey}-{openActivity.number}
-                </span>{" "}
-                <span className="font-medium">{openActivity.title}</span>
-              </p>
-              <p className="text-xs text-ink-3">Fase: {PHASE_LABEL[openActivity.phase] ?? openActivity.phase}</p>
+          <div className="space-y-3.5 p-4">
+            <section className="space-y-1.5">
+              <h2 className={heading}><Icon name="folder" size={13} />Proyecto actual</h2>
+              {currentProject ? (
+                <p className="flex items-center gap-2 text-sm">
+                  <span className={keyChip}>{currentProject.key}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{currentProject.name}</span>
+                </p>
+              ) : (
+                <p className="text-sm text-ink-2">{AREA_LABEL[pathname] ?? "Calibre"}</p>
+              )}
             </section>
-          )}
 
-          <section className="mt-3.5 space-y-1 border-t border-line-soft pt-3">
-            <h2 className="engraved !text-[.6rem]">Ahora en Proceso</h2>
-            {hasRunning ? (
-              <ul className="space-y-0.5">
-                {running.map((r) => (
-                  <li key={r.id}>
-                    <Link href={`/projects/${r.projectId}?a=${r.id}`} className={linkClass} onClick={() => setOpen(false)}>
-                      <span className="shrink-0 font-mono text-xs text-gold">
-                        {r.projectKey}-{r.number}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-left">{r.title}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-ink-3">No tienes actividades en Proceso ahora mismo.</p>
+            {openActivity && (
+              <section className="space-y-1.5 border-t border-line-soft pt-3">
+                <h2 className={heading}><Icon name="pulse" size={13} />Actividad abierta</h2>
+                <p className="flex items-start gap-2 text-sm">
+                  <span className={keyChip}>{openActivity.projectKey}-{openActivity.number}</span>
+                  <span className="min-w-0 flex-1 font-medium leading-snug">{openActivity.title}</span>
+                </p>
+                <p className="text-xs text-ink-3">Fase: {PHASE_LABEL[openActivity.phase] ?? openActivity.phase}</p>
+              </section>
             )}
-          </section>
 
-          {recentProjects.length > 0 && (
-            <section className="mt-3.5 space-y-1 border-t border-line-soft pt-3">
-              <h2 className="engraved !text-[.6rem]">Recientes</h2>
-              <ul className="space-y-0.5">
-                {recentProjects.map((p) => (
-                  <li key={p.id}>
-                    <Link href={`/projects/${p.id}`} className={linkClass} onClick={() => setOpen(false)}>
-                      <span className="shrink-0 font-mono text-xs tracking-widest text-gold">{p.key}</span>
-                      <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+            <section className="space-y-1 border-t border-line-soft pt-3">
+              <h2 className={heading}><Icon name="pulse" size={13} />Ahora en Proceso</h2>
+              {hasRunning ? (
+                <ul className="space-y-0.5">
+                  {running.map((r) => (
+                    <li key={r.id}>
+                      <Link href={`/projects/${r.projectId}?a=${r.id}`} className={linkClass} onClick={() => setOpen(false)}>
+                        <span className={keyChip}>{r.projectKey}-{r.number}</span>
+                        <span className="min-w-0 flex-1 truncate text-left">{r.title}</span>
+                        <Icon name="chevronRight" size={14} className="text-ink-3 group-hover:text-lume" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-3">No tienes actividades en Proceso ahora mismo.</p>
+              )}
             </section>
-          )}
 
-          <p className="mt-3.5 border-t border-line-soft pt-2.5 text-[.65rem] text-ink-3">
-            Atajo: <span className="font-mono">g</span> + <span className="font-mono">w</span> · <span className="font-mono">Esc</span> para cerrar
+            {recentProjects.length > 0 && (
+              <section className="space-y-1 border-t border-line-soft pt-3">
+                <h2 className={heading}><Icon name="clock" size={13} />Recientes</h2>
+                <ul className="space-y-0.5">
+                  {recentProjects.map((p) => (
+                    <li key={p.id}>
+                      <Link href={`/projects/${p.id}`} className={linkClass} onClick={() => setOpen(false)}>
+                        <span className={keyChip}>{p.key}</span>
+                        <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
+                        <Icon name="chevronRight" size={14} className="text-ink-3 group-hover:text-lume" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+
+          <p className="flex items-center justify-end gap-1.5 border-t border-line-soft bg-bg-deep/60 px-4 py-2 text-[.65rem] text-ink-3">
+            <kbd className={KEYCAP}>Esc</kbd> para cerrar
           </p>
         </div>
       )}
@@ -269,8 +308,9 @@ export function WhereAmI({ projects, running, userId }: { projects: WhereProject
         aria-controls={panelId}
         title="¿Dónde estoy?"
         onClick={() => setOpen((v) => !v)}
-        className="plate relative grid h-11 w-11 place-items-center rounded-full border border-gold-soft text-gold shadow-lift transition-transform hover:-translate-y-0.5"
+        className="plate relative grid h-12 w-12 place-items-center rounded-full text-gold shadow-lift transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lume)]"
       >
+        <DialTicks />
         <Hammer size={22} animated={hasRunning} />
         {hasRunning && (
           <span
