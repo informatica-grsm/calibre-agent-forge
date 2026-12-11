@@ -53,7 +53,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/users">) {
           [
             ["SUPER_ADMIN", "Acceso total: usuarios, proyectos, configuración."],
             ["ADMIN", "Ve todo; crea proyectos y actividades, aprueba y mueve estados."],
-            ["QA", "Ve todo y hace de todo dentro de una actividad, salvo eliminar o llevarla a Terminado."],
+            ["QA", "Ve todo, crea actividades y hace de todo dentro de ellas, salvo eliminar o llevarlas a Terminado."],
             ["VIEWER", "Ve todo, solo lectura."],
             ["WORKER", "Solo ve los proyectos y actividades que tiene asignados."],
           ] as const

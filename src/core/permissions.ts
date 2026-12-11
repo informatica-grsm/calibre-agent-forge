@@ -33,7 +33,7 @@ export const can = {
   createProject: isAdminOrAbove,
   editProject: isAdminOrAbove,
   configureColumns: isAdminOrAbove,
-  createActivity: isAdminOrAbove,
+  createActivity: isAdminOrQA,
   editActivity: isAdminOrQA,
   deleteActivity: isAdminOrAbove,
 };

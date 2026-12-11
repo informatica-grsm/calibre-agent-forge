@@ -50,7 +50,7 @@ export const PERMISSIONS: PermGroup[] = [
     rows: [
       { label: "Crear y editar proyectos", grants: { SUPER_ADMIN: true, ADMIN: true, QA: false, VIEWER: false, WORKER: false } },
       { label: "Asignar personas a proyectos y actividades", grants: { SUPER_ADMIN: true, ADMIN: true, QA: "Solo en actividades", VIEWER: false, WORKER: false } },
-      { label: "Crear, editar y eliminar actividades", grants: { SUPER_ADMIN: true, ADMIN: true, QA: "Edita; no crea ni elimina", VIEWER: false, WORKER: false } },
+      { label: "Crear, editar y eliminar actividades", grants: { SUPER_ADMIN: true, ADMIN: true, QA: "Crea y edita; no elimina", VIEWER: false, WORKER: false } },
       { label: "Configurar columnas y límites WIP", grants: { SUPER_ADMIN: true, ADMIN: true, QA: false, VIEWER: false, WORKER: false } },
     ],
   },
@@ -101,7 +101,7 @@ export const ROLE_STORY: Record<Role, { tagline: string; metaphor: string; summa
   QA: {
     tagline: "El inspector",
     metaphor: "Pruebas cada pieza por dentro y por fuera: puedes tocar todo lo que haga falta, salvo tirarla o darla por terminada.",
-    summary: "Ves todo y puedes hacer casi todo dentro de una actividad: editarla, moverla, comentar, adjuntar evidencias, devolverla o reabrirla. No eliminas nada ni la llevas a Terminado: eso es del Admin.",
+    summary: "Ves todo y puedes crear actividades y hacer casi todo dentro de una: editarla, moverla, comentar, adjuntar evidencias, devolverla o reabrirla. No eliminas nada ni la llevas a Terminado: eso es del Admin.",
     firstSteps: [
       { text: "Mira «Esperando revisión» en el panel", href: "/" },
       { text: "Prueba una actividad y adjunta tus evidencias", href: "/projects" },

@@ -177,7 +177,7 @@ export function buildMcpServer(ctx: AgentContext) {
       instructions:
         "Tablero Kanban para agentes. Flujo: whoami → get_next_activity → claim_activity → (heartbeat cada pocos minutos) → upload_evidence → submit_for_review. " +
         "Usa referencias legibles como WEB-12. Si un error trae next_step, haz eso a continuación. Usa el prompt work_on_next_task para instrucciones completas. " +
-        "Si whoami indica rol QA: puedes editar, mover, comentar, evidenciar y devolver (review_activity reject) cualquier actividad, pero no aprobar ni eliminar; para probar sin mover la tarjeta usa start_session con kind qa. " +
+        "Si whoami indica rol QA: puedes crear y editar actividades, mover, comentar, evidenciar y devolver (review_activity reject) cualquier actividad, pero no aprobar ni eliminar; para probar sin mover la tarjeta usa start_session con kind qa. " +
         "Elimina actividades solo ante una instrucción explícita: delete_activity es irreversible, requiere Admin o Super Admin y registra cada actividad eliminada, incluso subtareas, con datos del actor y de la actividad.",
     },
   );
@@ -227,9 +227,9 @@ export function buildMcpServer(ctx: AgentContext) {
         canReview: isAdminOrAbove(ctx.actor),
         canReject: isAdminOrQA(ctx.actor),
         canEditActivities: isAdminOrQA(ctx.actor),
-        canCreateActivities: isAdminOrAbove(ctx.actor),
+        canCreateActivities: isAdminOrQA(ctx.actor),
         canCreateProjects: isAdminOrAbove(ctx.actor) && !ctx.projectIds,
-        canListUsers: isAdminOrAbove(ctx.actor),
+        canListUsers: isAdminOrQA(ctx.actor),
         canCreateSubtasks: ctx.actor.role !== "VIEWER",
       };
     },
@@ -251,13 +251,13 @@ export function buildMcpServer(ctx: AgentContext) {
     "list_users",
     {
       title: "Listar usuarios",
-      description: "Personas activas con su nombre, correo y rol. Úsalo para obtener los correos que piden create_activity, update_activity y create_project. Solo si el responsable de este agente es Admin o Super Admin.",
+      description: "Personas activas con su nombre, correo y rol. Úsalo para obtener los correos que piden create_activity, update_activity y create_project. Solo si el responsable de este agente es Admin, QA o Super Admin.",
       scope: "read",
       readOnly: true,
       input: {},
     },
     async () => {
-      if (!isAdminOrAbove(ctx.actor)) throw new DomainError("FORBIDDEN", "Solo Admin o Super Admin pueden listar usuarios");
+      if (!isAdminOrQA(ctx.actor)) throw new DomainError("FORBIDDEN", "Solo Admin, QA o Super Admin pueden listar usuarios");
       const rows = await db.select({ name: user.name, email: user.email, role: user.role }).from(user).where(eq(user.active, true)).orderBy(asc(user.name));
       return { count: rows.length, users: rows.map((u) => ({ ...u, canBeAssigned: u.role !== "VIEWER" })) };
     },
@@ -640,7 +640,7 @@ export function buildMcpServer(ctx: AgentContext) {
     "create_activity",
     {
       title: "Crear actividad",
-      description: "Crea una actividad nueva en INICIO. Solo si el responsable de este agente es Admin o Super Admin (para dividir trabajo propio usa create_subtask). Los correos de los asignados salen de list_users.",
+      description: "Crea una actividad nueva en INICIO. Solo si el responsable de este agente es Admin, QA o Super Admin (para dividir trabajo propio usa create_subtask). Los correos de los asignados salen de list_users.",
       scope: "work",
       input: {
         project: z.string().describe("Clave del proyecto, p. ej. WEB"),

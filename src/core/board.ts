@@ -289,7 +289,7 @@ export async function createActivity(
   input: z.input<typeof activityInput>,
   opts: { via?: "web" | "mcp" | "system"; agentId?: string | null; skipRoleCheck?: boolean } = {},
 ) {
-  if (!opts.skipRoleCheck) assert(can.createActivity(actor), "Solo Admin o Super Admin pueden crear actividades");
+  if (!opts.skipRoleCheck) assert(can.createActivity(actor), "Solo Admin, QA o Super Admin pueden crear actividades");
   const data = activityInput.parse(input);
   return db.transaction(async (tx) => {
     // Número correlativo por proyecto (WEB-1, WEB-2…), atómico.

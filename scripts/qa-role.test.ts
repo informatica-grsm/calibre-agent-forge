@@ -6,11 +6,12 @@ const qa: Actor = { id: "q", name: "Q", email: "q@x", role: "QA" };
 const admin: Actor = { ...qa, id: "a", role: "ADMIN" };
 const worker: Actor = { ...qa, id: "w", role: "WORKER" };
 
-test("QA sees everything and edits activities but never creates or deletes them", () => {
+test("QA sees everything and creates and edits activities but never deletes them", () => {
   assert.equal(seesEverything(qa), true);
   assert.equal(can.editActivity(qa), true);
   assert.equal(can.deleteActivity(qa), false);
-  assert.equal(can.createActivity(qa), false);
+  assert.equal(can.createActivity(qa), true);
+  assert.equal(can.createActivity(worker), false);
   assert.equal(can.createProject(qa), false);
   assert.equal(can.manageUsers(qa), false);
 });

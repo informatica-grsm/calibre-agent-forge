@@ -41,10 +41,10 @@ const TOOLS: [string, string, "read" | "work" | "comment", string?][] = [
   ["set_due_date", "Pone, cambia o quita la fecha límite de una actividad que tienes asignada.", "work"],
   ["get_report", "Métricas del proyecto y el rendimiento del propio agente.", "read"],
   ["review_activity", "Aprueba o devuelve una actividad en Revisión.", "work", "Aprobar: Admin; devolver: Admin o QA"],
-  ["create_activity", "Crea actividades nuevas en Inicio, con fecha límite y asignados por correo.", "work", "Solo si su responsable es Admin"],
+  ["create_activity", "Crea actividades nuevas en Inicio, con fecha límite y asignados por correo.", "work", "Solo si su responsable es Admin o QA"],
   ["update_activity", "Edita una actividad: título, descripción, criterios, prioridad, fecha límite o asignados.", "work", "Solo si su responsable es Admin o QA"],
   ["delete_activity", "Elimina permanentemente una actividad y sus subtareas, con auditoría activity.deleted individual para cada una.", "work", "Solo Admin o Super Admin; irreversible"],
-  ["list_users", "Lista las personas activas con nombre, correo y rol, para asignar por correo.", "read", "Solo si su responsable es Admin"],
+  ["list_users", "Lista las personas activas con nombre, correo y rol, para asignar por correo.", "read", "Solo si su responsable es Admin o QA"],
   ["create_project", "Crea un proyecto con su encargado y asignados.", "work", "Solo si su responsable es Admin o Super Admin y el token no está limitado a proyectos"],
 ];
 
