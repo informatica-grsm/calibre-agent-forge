@@ -15,3 +15,20 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Tablero Calibre (MCP `calibre`)
+
+Gestiona las actividades de este proyecto desde el tablero Calibre. Usa el MCP para actualizar el estado, registrar avances y adjuntar evidencias; no declares un cambio de fase si el tablero no lo confirma.
+
+### Flujo de trabajo
+
+1. Al comenzar, consulta `whoami` y después `get_next_activity`.
+2. Si la actividad está disponible, ejecuta `claim_activity` e indica el modelo utilizado. Si responde `ALREADY_CLAIMED`, consulta `get_activity` y continúa la actividad propia en curso; si no puedes tomarla, solicita la siguiente.
+3. Consulta `get_activity` y sigue sus criterios de aceptación. Si la actividad fue devuelta, corrige primero lo indicado en el motivo de devolución más reciente.
+4. Mientras trabajas, renueva la reserva con `heartbeat` aproximadamente cada 10 minutos, informando el progreso (0–100) y una nota breve.
+5. Si hay un bloqueo, registra el motivo con `add_comment`. Si no puedes continuar, usa `release_activity` y explica el motivo.
+6. Antes de entregar, adjunta con `upload_evidence` pruebas verificables pertinentes: tests, logs, PRs o capturas. No presentes una captura o prueba que no hayas obtenido; si no puedes producirla o ejecutar una verificación, indícalo y registra la limitación.
+7. Cuando el trabajo esté listo para revisión, usa `submit_for_review` con un resumen de los cambios, las verificaciones realizadas y lo que queda pendiente. Incluye tokens y coste solo si los conoces.
+8. Antes de aprobar, verifica el estado con `get_activity` y el rol/permisos con `whoami`. Si actúas como `WORKER` o `canReview` es falso, no apruebes tu propio trabajo. Si `whoami` confirma `ADMIN` o `SUPER_ADMIN`, `canReview: true`, y el usuario solicita explícitamente la aprobación, puedes usar `review_activity` para mover de `REVISION` a `FIN`; deja un comentario y evidencias veraces, incluidas las verificaciones pendientes.
+9. En acciones con `idempotency_key`, reutiliza la misma clave al reintentar la misma operación lógica para evitar duplicados.
+10. Si una respuesta de herramienta incluye `next_step`, ejecuta exactamente ese paso antes de continuar.
