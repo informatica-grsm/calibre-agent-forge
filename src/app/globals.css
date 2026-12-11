@@ -241,15 +241,21 @@ body {
 .anim-spin-slow { animation: spin-slow 40s linear infinite; transform-origin: center; }
 .anim-spin-rev { animation: spin-slow 28s linear infinite reverse; transform-origin: center; }
 
-/* Martillito del widget «¿Dónde estoy?»: golpeteo corto pivotando en la base del mango (se apaga con reduced-motion) */
-@keyframes hammer-tap {
+/* Martillito del widget «¿Dónde estoy?»: la cabeza golpea pivotando en el extremo del mango y salen chispas (se apaga con reduced-motion) */
+@keyframes hammer-swing {
   0%, 100% { transform: rotate(0deg); }
-  18% { transform: rotate(-16deg); }
-  34% { transform: rotate(3deg); }
-  50% { transform: rotate(-11deg); }
-  66% { transform: rotate(0deg); }
+  50% { transform: rotate(-9deg); }
+  62% { transform: rotate(24deg); }
+  70% { transform: rotate(19deg); }
+  85% { transform: rotate(4deg); }
 }
-.anim-hammer { animation: hammer-tap 1.5s ease-in-out infinite; transform-box: fill-box; transform-origin: 85% 88%; }
+@keyframes hammer-sparks {
+  0%, 60% { opacity: 0; transform: scale(.4); }
+  64% { opacity: 1; transform: scale(1); }
+  82%, 100% { opacity: 0; transform: scale(1.25); }
+}
+.anim-hammer { animation: hammer-swing 1.4s ease-in-out infinite; transform-box: view-box; transform-origin: 7.6px 17.7px; }
+.anim-sparks { animation: hammer-sparks 1.4s ease-out infinite; opacity: 0; transform-box: fill-box; transform-origin: 0 50%; }
 
 /* Esqueletos de carga: placa con un brillo que la recorre (se apaga con reduced-motion) */
 .skeleton {
