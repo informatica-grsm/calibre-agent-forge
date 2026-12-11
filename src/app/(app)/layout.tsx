@@ -21,6 +21,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     { href: "/projects", label: "Proyectos" },
     { href: "/agents", label: "Agentes" },
     { href: "/reports", label: "Reportes" },
+    ...(can.supervise(actor) ? [{ href: "/supervision", label: "Supervisión" }] : []),
   ];
   const extra = [...(can.manageUsers(actor) ? [{ href: "/users", label: "Usuarios" }] : []), { href: "/guide", label: "Manual" }, { href: "/profile", label: "Mi perfil" }];
   const items = [...primary, ...extra.filter((e) => e.href !== "/profile")];

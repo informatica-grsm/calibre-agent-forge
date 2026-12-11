@@ -39,6 +39,12 @@ export function NavIcon({ href, className = "" }: { href: string; className?: st
         <path d="M7 16.5v-5M12 16.5V7M17 16.5v-8" {...p} />
       </>
     ),
+    "/supervision": (
+      <>
+        <path d="M2.8 12S5.6 5.8 12 5.8 21.2 12 21.2 12 18.4 18.2 12 18.2 2.8 12 2.8 12Z" {...p} />
+        <circle cx="12" cy="12" r="3" {...p} />
+      </>
+    ),
     "/users": (
       <>
         <circle cx="9" cy="8.5" r="3" {...p} />
