@@ -182,7 +182,7 @@ export function WhereAmI({ projects, running, userId }: { projects: WhereProject
   const linkClass = "flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-lume-soft";
 
   return (
-    <div ref={rootRef} className="fixed bottom-20 right-4 z-40 print:hidden md:bottom-6 md:right-6">
+    <div ref={rootRef} className={`fixed bottom-20 right-4 print:hidden md:bottom-6 md:right-6 ${open ? "z-[60]" : "z-40"}`}>
       {open && (
         <div
           ref={panelRef}

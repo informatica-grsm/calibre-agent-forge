@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { LiveEvent } from "@/core/realtime";
@@ -54,6 +55,58 @@ export function LiveProvider({ actorId, children }: { actorId: string; children:
   const paused = useRef(0);
   const pending = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Cierre de cada toast con su restante: el hover/foco lo pausa y al salir se reanuda.
+  const dismissTimers = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; expiresAt: number; remaining: number }>());
+
+  const clearDismiss = useCallback((id: string) => {
+    const entry = dismissTimers.current.get(id);
+    if (entry) clearTimeout(entry.timer);
+    dismissTimers.current.delete(id);
+  }, []);
+
+  const scheduleDismiss = useCallback(
+    (id: string, delay = 6000) => {
+      clearDismiss(id);
+      const expiresAt = Date.now() + delay;
+      const timerId = setTimeout(() => {
+        setToasts((t) => t.filter((x) => x.id !== id));
+        dismissTimers.current.delete(id);
+      }, delay);
+      dismissTimers.current.set(id, { timer: timerId, expiresAt, remaining: delay });
+    },
+    [clearDismiss],
+  );
+
+  const pauseDismiss = useCallback((id: string) => {
+    const entry = dismissTimers.current.get(id);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    entry.remaining = Math.max(0, entry.expiresAt - Date.now());
+  }, []);
+
+  const resumeDismiss = useCallback(
+    (id: string) => {
+      const entry = dismissTimers.current.get(id);
+      if (entry) scheduleDismiss(id, Math.max(entry.remaining, 1000));
+    },
+    [scheduleDismiss],
+  );
+
+  const dismissToast = useCallback(
+    (id: string) => {
+      clearDismiss(id);
+      setToasts((t) => t.filter((x) => x.id !== id));
+    },
+    [clearDismiss],
+  );
+
+  useEffect(
+    () => () => {
+      dismissTimers.current.forEach((e) => clearTimeout(e.timer));
+      dismissTimers.current.clear();
+    },
+    [],
+  );
 
   const flush = useCallback(() => {
     if (paused.current > 0) {
@@ -81,7 +134,7 @@ export function LiveProvider({ actorId, children }: { actorId: string; children:
       setRecent((r) => [ev, ...r].slice(0, 30));
       if (ev.actorUserId !== actorId) {
         setToasts((t) => [ev, ...t].slice(0, 3));
-        setTimeout(() => setToasts((t) => t.filter((x) => x.id !== ev.id)), 6000);
+        scheduleDismiss(ev.id);
       }
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(flush, 250);
@@ -90,22 +143,50 @@ export function LiveProvider({ actorId, children }: { actorId: string; children:
       es.close();
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [actorId, flush]);
+  }, [actorId, flush, scheduleDismiss]);
 
   return (
     <LiveContext.Provider value={{ status, pause, recent }}>
       {children}
-      {/* Avisos de cambios hechos por otras personas o agentes */}
-      <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-80 flex-col gap-2" aria-hidden>
-        {toasts.map((t) => (
-          <div key={t.id} className="plate flex items-start gap-2.5 px-3.5 py-3 text-sm shadow-lift" style={{ animation: "toast-in .35s cubic-bezier(.2,.8,.2,1)" }}>
-            <Gear size={18} className="anim-balance mt-0.5 shrink-0 text-lume" />
-            <div className="min-w-0">
-              <p className="leading-snug">{describeEvent(t)}</p>
-              {t.title && <p className="truncate text-xs text-ink-3">{t.title}</p>}
+      {/* Avisos de cambios hechos por otras personas o agentes. La pila vive POR ENCIMA
+          del martillito (widget bottom-20 en movil / bottom-6 en escritorio y 44px de
+          alto en where-am-i.tsx) para no taparlo; al abrir su panel, el widget sube
+          su z por encima de esta pila. Cada toast es interactivo: hover/foco pausa
+          su cierre, el titulo se expande en hover y el clic va al detalle. */}
+      <div className="pointer-events-none fixed bottom-36 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 md:bottom-24 md:right-6">
+        {toasts.map((t) => {
+          const target = t.projectId ? (t.activityId ? `/projects/${t.projectId}?a=${t.activityId}` : `/projects/${t.projectId}`) : null;
+          const content = (
+            <>
+              <Gear size={18} className="anim-balance mt-0.5 shrink-0 text-lume" />
+              <div className="min-w-0">
+                <p className="leading-snug">{describeEvent(t)}</p>
+                {t.title && (
+                  <p className="line-clamp-1 text-xs text-ink-3 group-hover:line-clamp-none" title={t.title}>
+                    {t.title}
+                  </p>
+                )}
+              </div>
+            </>
+          );
+          const props = {
+            className: "plate group pointer-events-auto flex items-start gap-2.5 px-3.5 py-3 text-left text-sm shadow-lift",
+            style: { animation: "toast-in .35s cubic-bezier(.2,.8,.2,1)" },
+            onMouseEnter: () => pauseDismiss(t.id),
+            onMouseLeave: () => resumeDismiss(t.id),
+            onFocus: () => pauseDismiss(t.id),
+            onBlur: () => resumeDismiss(t.id),
+          } as const;
+          return target ? (
+            <Link key={t.id} href={target} onClick={() => dismissToast(t.id)} {...props}>
+              {content}
+            </Link>
+          ) : (
+            <div key={t.id} {...props}>
+              {content}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {/* Anuncio accesible para lectores de pantalla */}
       <div className="sr-only" role="status" aria-live="polite">
