@@ -12,7 +12,7 @@ export const metadata = { title: "Manual de roles · Calibre" };
 
 const CHAPTERS = [
   { id: "tu-rol", title: "Tu rol" },
-  { id: "roles", title: "Los cuatro roles" },
+  { id: "roles", title: "Los cinco roles" },
   { id: "permisos", title: "Hasta dónde llegas" },
   { id: "flujo", title: "El camino de una actividad" },
   { id: "primeros-pasos", title: "Tus primeros pasos" },
@@ -58,7 +58,7 @@ export default async function RolesGuidePage() {
           </Callout>
         </Chapter>
 
-        <Chapter id="roles" title="Los cuatro roles">
+        <Chapter id="roles" title="Los cinco roles">
           <div className="grid gap-3 sm:grid-cols-2">
             {ROLES.map((r) => (
               <div key={r} className={`relative rounded-xl border p-4 ${r === actor.role ? "border-gold bg-gold-soft/15" : "border-line-soft"}`}>
@@ -70,13 +70,13 @@ export default async function RolesGuidePage() {
             ))}
           </div>
           <p className="text-sm">
-            De más a menos poder: <strong className="text-ink">Super Admin</strong> → <strong className="text-ink">Admin</strong> → <strong className="text-ink">Trabajador</strong> (actúa solo en lo suyo) y{" "}
+            De más a menos poder: <strong className="text-ink">Super Admin</strong> → <strong className="text-ink">Admin</strong> → <strong className="text-ink">QA</strong> (todo en la actividad, sin eliminar ni aprobar) → <strong className="text-ink">Trabajador</strong> (actúa solo en lo suyo) y{" "}
             <strong className="text-ink">Visor</strong> (ve todo, no cambia nada).
           </p>
         </Chapter>
 
         <Chapter id="permisos" title="Hasta dónde llegas">
-          <p>Elige un rol para ver qué puede hacer, o compara los cuatro. El tuyo viene seleccionado.</p>
+          <p>Elige un rol para ver qué puede hacer, o compara los cinco. El tuyo viene seleccionado.</p>
           <RoleExplorer mine={actor.role} />
           <Callout tone="rule" title="La regla de oro">
             Los permisos se comprueban siempre en el servidor, tanto en la web como por MCP. Si un botón no aparece es porque tu rol no lo permite; y aunque alguien lo intentara a mano, el servidor lo

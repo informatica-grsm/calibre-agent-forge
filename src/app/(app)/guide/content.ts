@@ -6,7 +6,7 @@ export type Grant = true | false | string;
 export type PermRow = { label: string; hint?: string; grants: Record<Role, Grant> };
 export type PermGroup = { title: string; icon: string; rows: PermRow[] };
 
-const all = (v: Grant): Record<Role, Grant> => ({ SUPER_ADMIN: v, ADMIN: v, VIEWER: v, WORKER: v });
+const all = (v: Grant): Record<Role, Grant> => ({ SUPER_ADMIN: v, ADMIN: v, QA: v, VIEWER: v, WORKER: v });
 
 /**
  * Matriz de permisos. Refleja las reglas de src/core/permissions.ts, agents.ts, tokens.ts y
@@ -17,59 +17,59 @@ export const PERMISSIONS: PermGroup[] = [
     title: "Ver",
     icon: "👁",
     rows: [
-      { label: "Ver proyectos y tableros", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: true, WORKER: "Solo donde participa" } },
-      { label: "Ver el historial y las evidencias", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: true, WORKER: "De sus actividades" } },
-      { label: "Ver reportes y descargarlos (CSV, Excel, PDF)", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: true, WORKER: "Solo sus datos" } },
-      { label: "Ver qué agentes trabajan ahora", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: true, WORKER: "Los suyos" } },
+      { label: "Ver proyectos y tableros", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: true, WORKER: "Solo donde participa" } },
+      { label: "Ver el historial y las evidencias", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: true, WORKER: "De sus actividades" } },
+      { label: "Ver reportes y descargarlos (CSV, Excel, PDF)", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: true, WORKER: "Solo sus datos" } },
+      { label: "Ver qué agentes trabajan ahora", grants: { SUPER_ADMIN: true, ADMIN: true, QA: "Los suyos", VIEWER: true, WORKER: "Los suyos" } },
     ],
   },
   {
     title: "Trabajar actividades",
     icon: "⚙",
     rows: [
-      { label: "Tomar una actividad (Inicio → Proceso)", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: "Si está asignada" } },
-      { label: "Adjuntar evidencias y comentar", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: "Si está asignada" } },
-      { label: "Enviar a Revisión", hint: "Exige al menos una evidencia y un resumen", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: "Si está asignada" } },
-      { label: "Liberar una actividad (Proceso → Inicio)", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: "Si está asignada" } },
-      { label: "Crear subtareas", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: "En sus actividades" } },
-      { label: "Reordenar tarjetas en una columna", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: "Las suyas" } },
+      { label: "Tomar una actividad (Inicio → Proceso)", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: false, WORKER: "Si está asignada" } },
+      { label: "Adjuntar evidencias y comentar", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: false, WORKER: "Si está asignada" } },
+      { label: "Enviar a Revisión", hint: "Exige al menos una evidencia y un resumen", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: false, WORKER: "Si está asignada" } },
+      { label: "Liberar una actividad (Proceso → Inicio)", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: false, WORKER: "Si está asignada" } },
+      { label: "Crear subtareas", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: false, WORKER: "En sus actividades" } },
+      { label: "Reordenar tarjetas en una columna", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: false, WORKER: "Las suyas" } },
     ],
   },
   {
     title: "Revisar y decidir",
     icon: "◆",
     rows: [
-      { label: "Aprobar (Revisión → Terminado)", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: false } },
-      { label: "Devolver para corregir (con motivo)", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: false } },
-      { label: "Reabrir una actividad terminada", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: false } },
+      { label: "Aprobar (Revisión → Terminado)", grants: { SUPER_ADMIN: true, ADMIN: true, QA: false, VIEWER: false, WORKER: false } },
+      { label: "Devolver para corregir (con motivo)", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: false, WORKER: false } },
+      { label: "Reabrir una actividad terminada", grants: { SUPER_ADMIN: true, ADMIN: true, QA: true, VIEWER: false, WORKER: false } },
     ],
   },
   {
     title: "Organizar",
     icon: "▦",
     rows: [
-      { label: "Crear y editar proyectos", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: false } },
-      { label: "Asignar personas a proyectos y actividades", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: false } },
-      { label: "Crear, editar y eliminar actividades", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: false } },
-      { label: "Configurar columnas y límites WIP", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: false } },
+      { label: "Crear y editar proyectos", grants: { SUPER_ADMIN: true, ADMIN: true, QA: false, VIEWER: false, WORKER: false } },
+      { label: "Asignar personas a proyectos y actividades", grants: { SUPER_ADMIN: true, ADMIN: true, QA: "Solo en actividades", VIEWER: false, WORKER: false } },
+      { label: "Crear, editar y eliminar actividades", grants: { SUPER_ADMIN: true, ADMIN: true, QA: "Edita; no crea ni elimina", VIEWER: false, WORKER: false } },
+      { label: "Configurar columnas y límites WIP", grants: { SUPER_ADMIN: true, ADMIN: true, QA: false, VIEWER: false, WORKER: false } },
     ],
   },
   {
     title: "Agentes y MCP",
     icon: "✦",
     rows: [
-      { label: "Registrar agentes de IA", grants: { SUPER_ADMIN: "Para cualquiera", ADMIN: "Para cualquiera", VIEWER: false, WORKER: "Los suyos" } },
-      { label: "Crear y revocar tokens MCP", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: "De sus agentes" } },
-      { label: "Que su agente apruebe o devuelva", hint: "El agente hereda los permisos de su responsable", grants: { SUPER_ADMIN: true, ADMIN: true, VIEWER: false, WORKER: false } },
+      { label: "Registrar agentes de IA", grants: { SUPER_ADMIN: "Para cualquiera", ADMIN: "Para cualquiera", QA: "Los suyos", VIEWER: false, WORKER: "Los suyos" } },
+      { label: "Crear y revocar tokens MCP", grants: { SUPER_ADMIN: true, ADMIN: true, QA: "De sus agentes", VIEWER: false, WORKER: "De sus agentes" } },
+      { label: "Que su agente apruebe o devuelva", hint: "El agente hereda los permisos de su responsable", grants: { SUPER_ADMIN: true, ADMIN: true, QA: "Solo devolver", VIEWER: false, WORKER: false } },
     ],
   },
   {
     title: "Administrar",
     icon: "♛",
     rows: [
-      { label: "Crear usuarios y cambiar roles", grants: { SUPER_ADMIN: true, ADMIN: false, VIEWER: false, WORKER: false } },
-      { label: "Restablecer contraseñas", grants: { SUPER_ADMIN: true, ADMIN: false, VIEWER: false, WORKER: false } },
-      { label: "Activar o desactivar cuentas", grants: { SUPER_ADMIN: true, ADMIN: false, VIEWER: false, WORKER: false } },
+      { label: "Crear usuarios y cambiar roles", grants: { SUPER_ADMIN: true, ADMIN: false, QA: false, VIEWER: false, WORKER: false } },
+      { label: "Restablecer contraseñas", grants: { SUPER_ADMIN: true, ADMIN: false, QA: false, VIEWER: false, WORKER: false } },
+      { label: "Activar o desactivar cuentas", grants: { SUPER_ADMIN: true, ADMIN: false, QA: false, VIEWER: false, WORKER: false } },
       { label: "Cambiar su propia contraseña y su perfil", grants: all(true) },
     ],
   },
@@ -96,6 +96,17 @@ export const ROLE_STORY: Record<Role, { tagline: string; metaphor: string; summa
       { text: "Asigna personas (y sus agentes) a cada actividad", href: "/projects" },
       { text: "Atiende la cola «Esperando revisión» del panel", href: "/" },
       { text: "Mide el flujo y descarga reportes", href: "/reports" },
+    ],
+  },
+  QA: {
+    tagline: "El inspector",
+    metaphor: "Pruebas cada pieza por dentro y por fuera: puedes tocar todo lo que haga falta, salvo tirarla o darla por terminada.",
+    summary: "Ves todo y puedes hacer casi todo dentro de una actividad: editarla, moverla, comentar, adjuntar evidencias, devolverla o reabrirla. No eliminas nada ni la llevas a Terminado: eso es del Admin.",
+    firstSteps: [
+      { text: "Mira «Esperando revisión» en el panel", href: "/" },
+      { text: "Prueba una actividad y adjunta tus evidencias", href: "/projects" },
+      { text: "Devuelve con motivo lo que no pase la prueba", href: "/projects" },
+      { text: "Conecta tu agente por MCP para probar con él", href: "/guide/mcp" },
     ],
   },
   VIEWER: {

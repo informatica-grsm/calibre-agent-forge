@@ -33,3 +33,12 @@ Gestiona las actividades de este proyecto desde el tablero Calibre. Usa el MCP p
 8. Antes de aprobar, verifica el estado con `get_activity` y el rol/permisos con `whoami`. Si actúas como `WORKER` o `canReview` es falso, no apruebes tu propio trabajo. Si `whoami` confirma `ADMIN` o `SUPER_ADMIN`, `canReview: true`, y el usuario solicita explícitamente la aprobación, puedes usar `review_activity` para mover de `REVISION` a `FIN`; deja un comentario y evidencias veraces, incluidas las verificaciones pendientes.
 9. En acciones con `idempotency_key`, reutiliza la misma clave al reintentar la misma operación lógica para evitar duplicados.
 10. Si una respuesta de herramienta incluye `next_step`, ejecuta exactamente ese paso antes de continuar.
+
+## Versión visible en el footer
+
+Cada cambio que se entrega (feature, fix o ajuste de UI) debe subir la versión que muestra el footer. La versión sale de `version` en `package.json` (la inyecta `next.config.ts` como `NEXT_PUBLIC_APP_VERSION`).
+
+- Fix o ajuste menor: sube el patch (`0.2.0` → `0.2.1`).
+- Funcionalidad nueva: sube el minor (`0.2.1` → `0.3.0`).
+- Cambio incompatible: sube el major.
+- Sube la versión en el mismo commit del cambio, nunca después, y menciónala en el resumen o PR.

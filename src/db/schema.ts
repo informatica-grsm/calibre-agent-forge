@@ -18,7 +18,7 @@ import {
 
 /* ───────────────────────── Enums ───────────────────────── */
 
-export const ROLES = ["SUPER_ADMIN", "ADMIN", "VIEWER", "WORKER"] as const;
+export const ROLES = ["SUPER_ADMIN", "ADMIN", "QA", "VIEWER", "WORKER"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const PHASES = ["INICIO", "PROCESO", "REVISION", "FIN"] as const;

@@ -17,6 +17,7 @@ export function ActivityDialog({
   column,
   people,
   canEdit,
+  canDelete = false,
   onClose,
   onDeleted,
 }: {
@@ -26,6 +27,8 @@ export function ActivityDialog({
   column?: BoardColumn;
   people: { id: string; name: string }[];
   canEdit: boolean;
+  /** Only Admin and Super Admin can delete; QA edits but never deletes. */
+  canDelete?: boolean;
   onClose: () => void;
   onDeleted?: () => void;
 }) {
@@ -105,7 +108,7 @@ export function ActivityDialog({
         <PeoplePicker name="assigneeIds" legend="Asignados" people={people} selected={activity?.assignees.map((x) => x.id) ?? []} />
         {state?.error && <p role="alert" className="text-sm text-ruby">{state.error}</p>}
         <div className="flex items-center gap-2 pt-2">
-          {activity && (
+          {activity && canDelete && (
             <button
               type="button"
               className="btn btn-ghost btn-danger"

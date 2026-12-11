@@ -25,7 +25,7 @@ function Mark({ g }: { g: Grant }) {
   );
 }
 
-/** Explorador de permisos: elige un rol y mira qué puede hacer; o compara los cuatro en la matriz. */
+/** Explorador de permisos: elige un rol y mira qué puede hacer; o compara los cinco en la matriz. */
 export function RoleExplorer({ mine }: { mine: Role }) {
   const [role, setRole] = useState<Role>(mine);
   const [matrix, setMatrix] = useState(false);
@@ -52,7 +52,7 @@ export function RoleExplorer({ mine }: { mine: Role }) {
           ))}
         </div>
         <button type="button" onClick={() => setMatrix((m) => !m)} aria-pressed={matrix} className="ml-auto text-xs text-lume hover:underline">
-          {matrix ? "Ver por rol" : "Comparar los cuatro roles"}
+          {matrix ? "Ver por rol" : "Comparar los cinco roles"}
         </button>
       </div>
 

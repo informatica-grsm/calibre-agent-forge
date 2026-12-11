@@ -48,11 +48,12 @@ export default async function UsersPage({ searchParams }: PageProps<"/users">) {
       </div>
       <DirectoryPagination pathname="/users" query={query} page={directory.page} pages={directory.pages} total={directory.total} />
 
-      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
         {(
           [
             ["SUPER_ADMIN", "Acceso total: usuarios, proyectos, configuración."],
             ["ADMIN", "Ve todo; crea proyectos y actividades, aprueba y mueve estados."],
+            ["QA", "Ve todo y hace de todo dentro de una actividad, salvo eliminar o llevarla a Terminado."],
             ["VIEWER", "Ve todo, solo lectura."],
             ["WORKER", "Solo ve los proyectos y actividades que tiene asignados."],
           ] as const

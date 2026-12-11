@@ -18,7 +18,7 @@ import {
   user,
   type Phase,
 } from "@/db/schema";
-import { assert, can, DomainError, isAdminOrAbove, seesEverything, type Actor } from "./permissions";
+import { assert, can, DomainError, isAdminOrQA, seesEverything, type Actor } from "./permissions";
 
 /* ───────────────────────── Lectura ───────────────────────── */
 
@@ -345,8 +345,8 @@ export async function createSubtask(
   if (!parent) throw new DomainError("NOT_FOUND", "Actividad padre no encontrada");
   if (parent.parentId) throw new DomainError("NESTING", "Solo se permite un nivel de subtareas", "create_subtask con la actividad principal");
   const assignees = (await db.select({ id: activityAssignees.userId }).from(activityAssignees).where(eq(activityAssignees.activityId, parentId))).map((r) => r.id);
-  if (!isAdminOrAbove(actor) && !assignees.includes(actor.id))
-    throw new DomainError("FORBIDDEN", "Solo los asignados de la actividad o un Admin pueden crear subtareas");
+  if (!isAdminOrQA(actor) && !assignees.includes(actor.id))
+    throw new DomainError("FORBIDDEN", "Solo los asignados de la actividad, un Admin o QA pueden crear subtareas");
   return createActivity(
     actor,
     parent.projectId,
@@ -365,7 +365,7 @@ export async function setActivityDueDate(actor: Actor, activityId: string, dueAt
   if (date && Number.isNaN(date.getTime())) throw new DomainError("INVALID_INPUT", "Fecha límite no válida");
   const [a] = await db.select({ id: activities.id, projectId: activities.projectId }).from(activities).where(eq(activities.id, activityId));
   if (!a) throw new DomainError("NOT_FOUND", "Actividad no encontrada");
-  if (!isAdminOrAbove(actor)) {
+  if (!isAdminOrQA(actor)) {
     const [mine] = await db
       .select({ id: activityAssignees.userId })
       .from(activityAssignees)
@@ -377,7 +377,7 @@ export async function setActivityDueDate(actor: Actor, activityId: string, dueAt
 }
 
 export async function updateActivity(actor: Actor, activityId: string, input: z.input<typeof activityInput>) {
-  assert(can.editActivity(actor), "Solo Admin o Super Admin pueden editar actividades");
+  assert(can.editActivity(actor), "Solo Admin, QA o Super Admin pueden editar actividades");
   const { assigneeIds, parentId: _ignored, ...values } = activityInput.parse(input);
   void _ignored;
   return db.transaction(async (tx) => {

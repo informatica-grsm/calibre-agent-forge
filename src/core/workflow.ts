@@ -24,6 +24,7 @@ import {
   canReorder,
   DomainError,
   isAdminOrAbove,
+  isAdminOrQA,
   resolveTransition,
   seesEverything,
   type Actor,
@@ -458,7 +459,7 @@ export async function endSession(actor: Actor, activityId: string, via: Via = "w
     const run = await activeSessionOf(tx, activityId);
     if (!run) throw new DomainError("NO_ACTIVE_RUN", "La actividad no tiene una sesión de trabajo en curso", "get_activity");
     const own = run.userId === actor.id && (!run.agentId || run.agentId === actorAgentId || !actorAgentId);
-    if (!own && !isAdminOrAbove(actor)) throw new DomainError("FORBIDDEN", "Solo quien inició la sesión o un Admin puede cerrarla");
+    if (!own && !isAdminOrQA(actor)) throw new DomainError("FORBIDDEN", "Solo quien inició la sesión, un Admin o QA puede cerrarla");
     await tx.update(runs).set({ status: "released", endedAt: new Date(), leaseExpiresAt: null }).where(eq(runs.id, run.id));
     await tx.insert(events).values({
       projectId: activity.projectId,
