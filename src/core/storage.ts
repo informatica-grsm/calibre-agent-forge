@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -35,6 +35,41 @@ export async function saveFile(prefix: string, file: File) {
 
 export async function readStoredFile(key: string) {
   return readFile(resolveKey(key));
+}
+
+export async function getStoredFileSize(key: string) {
+  const file = await open(resolveKey(key), "r");
+  try {
+    return (await file.stat()).size;
+  } finally {
+    await file.close();
+  }
+}
+
+/** Reads only the requested byte slice so media seeking and text previews stay bounded. */
+export async function readStoredFileRange(key: string, start: number, end: number) {
+  const file = await open(resolveKey(key), "r");
+  try {
+    const { size } = await file.stat();
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end >= size)
+      throw new RangeError("Rango de evidencia inválido");
+
+    const length = end - start + 1;
+    const data = Buffer.alloc(length);
+    let offset = 0;
+    while (offset < length) {
+      const { bytesRead } = await file.read(data, {
+        offset,
+        length: length - offset,
+        position: start + offset,
+      });
+      if (bytesRead === 0) throw new Error("El archivo cambió durante la lectura");
+      offset += bytesRead;
+    }
+    return data;
+  } finally {
+    await file.close();
+  }
 }
 
 export async function removeFile(key: string) {

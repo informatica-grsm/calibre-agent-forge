@@ -2,8 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { addCommentAction, deleteEvidenceAction } from "@/app/actions";
-import { withBase } from "@/lib/base-path";
+import { addCommentAction } from "@/app/actions";
 import {
   canAddEvidence,
   canChangePhase,
@@ -16,7 +15,8 @@ import {
 } from "@/core/permissions";
 import type { ActivityDetail } from "@/core/workflow";
 import { PHASES, type Phase } from "@/db/schema";
-import { EVIDENCE_LABEL, EvidenceUploader } from "@/components/evidence-uploader";
+import { EvidenceUploader } from "@/components/evidence-uploader";
+import { EvidenceList } from "@/components/evidence-list";
 import { TransitionDialog, type PendingTransition } from "@/components/transition-dialog";
 import { usePauseLive } from "@/components/live";
 import { Gear, PHASE_COLOR, PHASE_LABEL, PriorityJewel } from "@/components/ui";
@@ -250,17 +250,14 @@ export function ActivityPanel({
               {detail.evidences.length === 0 ? (
                 <p className="py-6 text-center text-sm text-ink-3">Sin evidencias todavía.</p>
               ) : (
-                <ul className="grid gap-3 sm:grid-cols-2">
-                  {detail.evidences.map((e) => (
-                    <EvidenceCard
-                      key={e.id}
-                      e={e}
-                      current={!!runId && e.runId === runId}
-                      canDelete={column.phase === "PROCESO" && (isAdminOrAbove(actor) || (isAssignee && e.createdByUserId === actor.id))}
-                      projectId={projectId}
-                    />
-                  ))}
-                </ul>
+                <EvidenceList
+                  evidences={detail.evidences}
+                  currentRunId={runId ?? null}
+                  runs={detail.runs.map((run) => ({ id: run.id, startedAt: run.startedAt, agentName: run.agentName }))}
+                  projectId={projectId}
+                  canDelete={(evidence) => column.phase === "PROCESO" && (isAdminOrAbove(actor) || (isAssignee && evidence.createdByUserId === actor.id))}
+                  onChanged={() => router.refresh()}
+                />
               )}
             </div>
           )}
@@ -350,63 +347,6 @@ function Block({ label, text, mono = false }: { label: string; text: string; mon
       <p className="engraved mb-1.5">{label}</p>
       <p className={`whitespace-pre-wrap text-sm leading-relaxed text-ink-2 ${mono ? "font-mono text-[.8rem]" : ""}`}>{text || "—"}</p>
     </div>
-  );
-}
-
-function EvidenceCard({
-  e,
-  current,
-  canDelete,
-  projectId,
-}: {
-  e: ActivityDetail["evidences"][number];
-  current: boolean;
-  canDelete: boolean;
-  projectId: string;
-}) {
-  const [pending, start] = useTransition();
-  const isImage = e.type === "image" && e.hasFile;
-  return (
-    <li className="overflow-hidden rounded-xl border border-line-soft bg-bg/40">
-      {isImage && (
-        <a href={withBase(`/api/evidence/${e.id}`)} target="_blank" rel="noopener noreferrer" className="block bg-bg-deep">
-          {/* eslint-disable-next-line @next/next/no-img-element -- imagen privada servida por la API con sesión */}
-          <img src={withBase(`/api/evidence/${e.id}`)} alt={e.title} className="max-h-48 w-full object-contain" loading="lazy" />
-        </a>
-      )}
-      <div className="space-y-1.5 p-3">
-        <div className="flex items-center gap-2">
-          <span className="engraved">{EVIDENCE_LABEL[e.type]}</span>
-          {current && <span className="rounded-full bg-lume-soft px-1.5 text-[.65rem] text-lume">ejecución actual</span>}
-          {canDelete && (
-            <button
-              className="ml-auto text-xs text-ruby hover:underline"
-              disabled={pending}
-              onClick={() => {
-                if (confirm(`¿Quitar la evidencia "${e.title}"?`)) start(async () => void (await deleteEvidenceAction(projectId, e.id)));
-              }}
-            >
-              Quitar
-            </button>
-          )}
-        </div>
-        <p className="text-sm font-medium">{e.title}</p>
-        {e.url && (
-          <a href={e.url} target="_blank" rel="noopener noreferrer nofollow" className="block truncate font-mono text-xs text-lume hover:underline">
-            {e.url}
-          </a>
-        )}
-        {e.content && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-bg-deep p-2 font-mono text-[.72rem] text-ink-2">{e.content}</pre>}
-        {e.hasFile && !isImage && (
-          <a href={withBase(`/api/evidence/${e.id}?download`)} className="text-xs text-lume hover:underline">
-            ↓ {e.fileName} {e.size ? `(${Math.ceil(e.size / 1024)} KB)` : ""}
-          </a>
-        )}
-        <p className="text-xs text-ink-3" suppressHydrationWarning>
-          {e.authorName ?? "—"} · {fmt(e.createdAt)}
-        </p>
-      </div>
-    </li>
   );
 }
 
