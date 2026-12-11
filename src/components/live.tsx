@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { LiveEvent } from "@/core/realtime";
 import { withBase } from "@/lib/base-path";
+import { shouldNotifyAgentActivity } from "@/lib/agent-activity-notifications";
 import { Gear } from "./ui";
 
 type Status = "connecting" | "live" | "reconnecting";
@@ -18,10 +19,10 @@ const VERB: Record<string, string> = {
   "user.deactivated": "desactivó a un usuario",
   "activity.column_changed": "movió",
   "activity.phase_changed": "movió",
-  "activity.claim": "tomó",
+  "activity.claim": "empezó a trabajar en",
   "activity.release": "liberó",
-  "activity.progress": "informó progreso en",
-  "activity.submit": "envió a Revisión",
+  "activity.progress": "sigue trabajando en",
+  "activity.submit": "terminó y envió a Revisión",
   "activity.approve": "aprobó",
   "activity.reject": "devolvió",
   "activity.reopen": "reabrió",
@@ -79,7 +80,7 @@ export function LiveProvider({ actorId, children }: { actorId: string; children:
     es.addEventListener("change", (e) => {
       const ev = JSON.parse((e as MessageEvent).data) as LiveEvent;
       setRecent((r) => [ev, ...r].slice(0, 30));
-      if (ev.actorUserId !== actorId) {
+      if (ev.actorUserId !== actorId || shouldNotifyAgentActivity(ev, actorId)) {
         setToasts((t) => [ev, ...t].slice(0, 3));
         setTimeout(() => setToasts((t) => t.filter((x) => x.id !== ev.id)), 6000);
       }

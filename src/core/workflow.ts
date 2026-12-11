@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
+import { hasProgressChanged } from "@/lib/agent-activity-notifications";
 import {
   activities,
   activityAssignees,
@@ -339,8 +340,13 @@ export async function heartbeat(actor: Actor, activityId: string, agentId: strin
         ...(input.note ? { progressNote: input.note } : {}),
       })
       .where(eq(runs.id, run.id));
-    // Solo se registra (y se notifica en vivo) si hay progreso nuevo, para no inundar el historial.
-    if (input.note && input.note !== run.progressNote)
+    // Solo se registra (y se notifica en vivo) si cambió el porcentaje o la nota.
+    if (
+      hasProgressChanged(
+        { progress: run.progress, note: run.progressNote },
+        { progress: input.progress, note: input.note },
+      )
+    )
       await tx.insert(events).values({
         projectId: activity.projectId,
         activityId,
@@ -348,7 +354,10 @@ export async function heartbeat(actor: Actor, activityId: string, agentId: strin
         actorAgentId: agentId,
         via: "mcp",
         type: "activity.progress",
-        payload: { progress: input.progress ?? run.progress, note: input.note },
+        payload: {
+          progress: input.progress ?? run.progress,
+          ...(input.note ? { note: input.note } : {}),
+        },
       });
     return { leaseExpiresAt: lease.toISOString(), progress: input.progress ?? run.progress };
   });
