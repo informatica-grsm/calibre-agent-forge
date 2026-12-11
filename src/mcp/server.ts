@@ -7,7 +7,7 @@ import { activities, activityAssignees, columns, EVIDENCE_TYPES, events, idempot
 import { listProjects, createActivity, createProject, createSubtask, deleteActivity, getBoard, setActivityDueDate, updateActivity } from "@/core/board";
 import { DomainError, isAdminOrAbove, seesEverything } from "@/core/permissions";
 import type { AgentContext } from "@/core/tokens";
-import { addComment, addEvidence, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, reorderActivity, transition } from "@/core/workflow";
+import { addComment, addEvidence, endSession, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, reorderActivity, startSession, transition } from "@/core/workflow";
 
 /**
  * Servidor MCP. Se crea uno por petición (modo sin estado), ligado al token del agente:
@@ -359,7 +359,7 @@ export function buildMcpServer(ctx: AgentContext) {
     "heartbeat",
     {
       title: "Latido",
-      description: `Renueva la reserva (${LEASE_MINUTES} min) de una actividad en PROCESO e informa progreso. Llámala cada pocos minutos mientras trabajas. Si dejas de hacerlo, la actividad vuelve a INICIO.`,
+      description: `Renueva la reserva (${LEASE_MINUTES} min) de tu ejecución (PROCESO) o de tu sesión de revisión/QA (INICIO, REVISION) e informa progreso. Llámala cada pocos minutos mientras trabajas. Si dejas de hacerlo, una ejecución en PROCESO vuelve a INICIO y una sesión de revisión/QA se cierra sin mover la actividad.`,
       scope: "work",
       input: {
         activity: z.string().describe(ACTIVITY_REF),
@@ -368,6 +368,45 @@ export function buildMcpServer(ctx: AgentContext) {
       },
     },
     async (a) => ({ ok: true, ...(await heartbeat(ctx.actor, await resolveActivity(ctx, a.activity), ctx.agent.id, { progress: a.progress, note: a.note })) }),
+  );
+
+  /* start_session / end_session */
+  tool(
+    "start_session",
+    {
+      title: "Empezar a revisar o probar",
+      description: `Declara que estás revisando (review) o probando (qa) una actividad en INICIO o REVISION, para que el tablero muestre que alguien trabaja en ella. No cambia de columna. Solo una sesión a la vez; mantén la reserva (${LEASE_MINUTES} min) con heartbeat y ciérrala con end_session. En PROCESO usa claim_activity.`,
+      scope: "work",
+      input: {
+        activity: z.string().describe(ACTIVITY_REF),
+        kind: z.enum(["review", "qa"]).describe("review = revisando; qa = probando"),
+        model: z.string().max(80).optional().describe("Modelo usado, p. ej. claude-opus-5-5"),
+        note: z.string().max(500).optional().describe("Qué vas a revisar o probar"),
+        idempotency_key: idemKey,
+      },
+    },
+    async (a) =>
+      idempotent(ctx, "start_session", a.idempotency_key, async () => {
+        const id = await resolveActivity(ctx, a.activity);
+        const r = await startSession(ctx.actor, id, { kind: a.kind, model: a.model ?? null, note: a.note }, "mcp", ctx.agent.id);
+        return { ok: true, kind: r.kind, leaseMinutes: LEASE_MINUTES, next_step: "heartbeat periódico mientras trabajas y end_session al terminar" };
+      }),
+  );
+
+  tool(
+    "end_session",
+    {
+      title: "Terminar de revisar o probar",
+      description: "Cierra tu sesión de revisión/QA en la actividad. No cambia de columna: para aprobar o devolver usa review_activity.",
+      scope: "work",
+      input: { activity: z.string().describe(ACTIVITY_REF), idempotency_key: idemKey },
+    },
+    async (a) =>
+      idempotent(ctx, "end_session", a.idempotency_key, async () => {
+        const id = await resolveActivity(ctx, a.activity);
+        const r = await endSession(ctx.actor, id, "mcp", ctx.agent.id);
+        return { ok: true, kind: r.kind };
+      }),
   );
 
   /* add_comment */
@@ -840,6 +879,7 @@ async function activityDoc(ctx: AgentContext, id: string) {
     parent: a.parentId,
     activeRun: d.activeRun
       ? {
+          kind: d.activeRun.kind,
           agent: d.activeRun.agentName,
           isMine: run?.agentId === ctx.agent.id,
           model: d.activeRun.model,

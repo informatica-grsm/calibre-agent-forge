@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Dashboard } from "@/core/dashboard";
 import { Elapsed } from "./elapsed";
-import { Gear, PriorityJewel } from "./ui";
+import { Gear, PriorityJewel, RUN_KIND_LABEL } from "./ui";
 
 /** Quién está trabajando ahora mismo: ejecuciones en curso (agentes y humanos). */
 export function RunningList({ runs }: { runs: Dashboard["running"] }) {
@@ -15,6 +15,7 @@ export function RunningList({ runs }: { runs: Dashboard["running"] }) {
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm">
                 <span className="font-medium">{r.agentName ?? "Trabajo humano"}</span>
+                {r.kind !== "work" && <span className="ml-1.5 text-xs text-lume">{RUN_KIND_LABEL[r.kind]}</span>}
                 {r.model && <span className="ml-1.5 font-mono text-[.7rem] text-ink-3">{r.model}</span>}
               </p>
               <p className="flex items-center gap-1.5 truncate text-xs text-ink-3">

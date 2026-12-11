@@ -217,6 +217,14 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 export const runStatusEnum = pgEnum("run_status", RUN_STATUSES);
 
 /**
+ * Tipo de sesión de trabajo. `work` es la ejecución clásica (Proceso); `review` y `qa` son
+ * sesiones declaradas por quien revisa o prueba (Inicio / Revisión) y no mueven la actividad.
+ */
+export const RUN_KINDS = ["work", "review", "qa"] as const;
+export type RunKind = (typeof RUN_KINDS)[number];
+export const runKindEnum = pgEnum("run_kind", RUN_KINDS);
+
+/**
  * Ejecución: cada vez que alguien (humano o agente) toma una actividad.
  * Una actividad devuelta desde Revisión tendrá varias ejecuciones.
  */
@@ -233,6 +241,7 @@ export const runs = pgTable(
     agentId: uuid("agent_id").references(() => agents.id, { onDelete: "set null" }),
     model: text("model"),
     status: runStatusEnum("status").notNull().default("running"),
+    kind: runKindEnum("kind").notNull().default("work"),
     summary: text("summary"),
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),

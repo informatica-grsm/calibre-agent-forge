@@ -26,6 +26,7 @@ Gestiona las actividades de este proyecto desde el tablero Calibre. Usa el MCP p
 2. Si la actividad está disponible, ejecuta `claim_activity` e indica el modelo utilizado. Si responde `ALREADY_CLAIMED`, consulta `get_activity` y continúa la actividad propia en curso; si no puedes tomarla, solicita la siguiente.
 3. Consulta `get_activity` y sigue sus criterios de aceptación. Si la actividad fue devuelta, corrige primero lo indicado en el motivo de devolución más reciente.
 4. Mientras trabajas, renueva la reserva con `heartbeat` aproximadamente cada 10 minutos, informando el progreso (0–100) y una nota breve.
+   Si revisas o pruebas una actividad en Inicio o Revisión (en cualquier columna de esas fases), declara `start_session` (`review` o `qa`), mantén `heartbeat` y cierra con `end_session`; esa sesión no mueve la tarjeta.
 5. Si hay un bloqueo, registra el motivo con `add_comment`. Si no puedes continuar, usa `release_activity` y explica el motivo.
 6. Antes de entregar, adjunta con `upload_evidence` pruebas verificables pertinentes: tests, logs, PRs o capturas. No presentes una captura o prueba que no hayas obtenido; si no puedes producirla o ejecutar una verificación, indícalo y registra la limitación.
 7. Cuando el trabajo esté listo para revisión, usa `submit_for_review` con un resumen de los cambios, las verificaciones realizadas y lo que queda pendiente. Incluye tokens y coste solo si los conoces.

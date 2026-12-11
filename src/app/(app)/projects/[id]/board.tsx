@@ -22,7 +22,7 @@ import type { Phase, Priority } from "@/db/schema";
 import { getTransitionContextAction, reorderActivityAction } from "@/app/actions";
 import { TransitionDialog, type PendingTransition } from "@/components/transition-dialog";
 import { usePauseLive } from "@/components/live";
-import { DialRing, Gear, PHASE_COLOR, PHASE_LABEL, PriorityJewel } from "@/components/ui";
+import { DialRing, Gear, PHASE_COLOR, PHASE_LABEL, PriorityJewel, RUN_KIND_BY, RUN_KIND_LABEL, type RunKindName } from "@/components/ui";
 import { ActivityDialog } from "./activity-dialog";
 import { AddColumnButton, ColumnMenu } from "./column-controls";
 import { ListView } from "./list-view";
@@ -40,7 +40,7 @@ export type BoardActivity = {
   position: number;
   parentId: string | null;
   assignees: { id: string; name: string }[];
-  running?: { agentName: string | null; startedAt: string; progress: number | null; progressNote: string | null; heartbeatAt: string | null } | null;
+  running?: { kind: RunKindName; agentName: string | null; startedAt: string; progress: number | null; progressNote: string | null; heartbeatAt: string | null } | null;
   evidenceCount?: number;
   dueAt: string | null;
   rejectCount: number;
@@ -558,11 +558,14 @@ function RunBadge({ run }: { run: NonNullable<BoardActivity["running"]> }) {
   const now = useNow();
   const agent = !!run.agentName;
   const stale = agent && run.heartbeatAt != null && now - new Date(run.heartbeatAt).getTime() > STALE_MIN * 60_000;
-  const label = agent ? (stale ? `${run.agentName}: sin latido desde hace más de ${STALE_MIN} min` : `En ejecución por ${run.agentName}`) : "En ejecución · trabajo humano";
+  const label = agent ? (stale ? `${run.agentName}: sin latido desde hace más de ${STALE_MIN} min` : `${RUN_KIND_BY[run.kind]} ${run.agentName}`) : `${RUN_KIND_LABEL[run.kind]} · trabajo humano`;
   return (
     <span className={`ml-auto flex items-center gap-1 text-[.65rem] ${stale ? "text-warn" : "text-lume"}`} title={label}>
       <Gear size={13} className={agent && !stale ? "anim-spin-slow" : ""} />
-      <span className="max-w-[90px] truncate">{agent ? run.agentName : "humano"}</span>
+      <span className="max-w-[110px] truncate">
+        {run.kind !== "work" && <span className="mr-1 opacity-80">{RUN_KIND_LABEL[run.kind]}</span>}
+        {agent ? run.agentName : "humano"}
+      </span>
       {stale && <span aria-hidden>⏸</span>}
       <span className="sr-only">{label}</span>
     </span>
