@@ -155,7 +155,7 @@ export function LiveProvider({ actorId, children }: { actorId: string; children:
           alto en where-am-i.tsx) para no taparlo; al abrir su panel, el widget sube
           su z por encima de esta pila. Cada toast es interactivo: hover/foco pausa
           su cierre, el titulo se expande en hover y el clic va al detalle. */}
-      <div className="pointer-events-none fixed bottom-36 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 md:bottom-24 md:right-6">
+      <div className="pointer-events-none fixed bottom-44 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 lg:bottom-24 lg:right-6">
         {toasts.map((t) => {
           const target = t.projectId ? (t.activityId ? `/projects/${t.projectId}?a=${t.activityId}` : `/projects/${t.projectId}`) : null;
           const content = (

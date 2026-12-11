@@ -221,7 +221,7 @@ export function WhereAmI({ projects, running, userId }: { projects: WhereProject
   const heading = "engraved flex items-center gap-1.5 !text-[.62rem]";
 
   return (
-    <div ref={rootRef} className={`fixed bottom-20 right-4 print:hidden md:bottom-6 md:right-6 ${open ? "z-[60]" : "z-40"}`}>
+    <div ref={rootRef} className={`fixed bottom-28 right-4 print:hidden lg:bottom-6 lg:right-6 ${open ? "z-[60]" : "z-40"}`}>
       {open && (
         <div
           ref={panelRef}
