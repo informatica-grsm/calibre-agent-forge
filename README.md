@@ -157,13 +157,13 @@ bearer_token_env_var = "KANBAN_TOKEN"
 
 Otros clientes (OpenCode, MiniMax, Hermes): servidor HTTP con la URL y la cabecera `Authorization`. Si solo aceptan stdio, usa `npx mcp-remote https://tu-dominio/api/mcp --header "Authorization: Bearer kbn_..."`.
 
-**Herramientas:** `whoami`, `list_projects`, `list_activities`, `get_next_activity`, `get_activity`, `claim_activity`, `heartbeat`, `add_comment`, `upload_evidence`, `submit_for_review`, `release_activity`, `review_activity` (solo Admin), `create_subtask` (con `due_at` opcional), `list_columns` y `move_activity` (mover entre columnas de la misma fase, p. ej. Revisión → QA; asignados o Admin), `set_due_date` (asignados o Admin), `create_activity` (solo Admin, con `due_at` y `assignee_emails`), `update_activity` (solo Admin), `list_users` (solo Admin: nombre, correo y rol), `create_project` (solo Admin o Super Admin), `get_report`.
+**Herramientas:** `whoami`, `list_projects`, `list_activities`, `get_next_activity`, `get_activity`, `claim_activity`, `heartbeat`, `start_session` y `end_session` (declarar que revisas o pruebas en cualquier columna de Inicio o Revisión; no mueve la actividad), `add_comment`, `upload_evidence`, `submit_for_review`, `release_activity`, `review_activity` (solo Admin), `create_subtask` (con `due_at` opcional), `list_columns` y `move_activity` (mover entre columnas de la misma fase, p. ej. Revisión → QA; asignados o Admin), `set_due_date` (asignados o Admin), `create_activity` (solo Admin, con `due_at` y `assignee_emails`), `update_activity` (solo Admin), `list_users` (solo Admin: nombre, correo y rol), `create_project` (solo Admin o Super Admin), `get_report`.
 **Recursos:** `activity://WEB-12`, `project://WEB/board`. **Prompt:** `work_on_next_task` (flujo completo).
 
 Reglas para los agentes:
 - El agente actúa **en nombre de su responsable** y nunca tiene más permisos que él (más las restricciones del token).
 - `claim_activity` es atómica: si dos agentes compiten, uno gana y el otro recibe `ALREADY_CLAIMED`.
-- La reserva dura `LEASE_MINUTES` (30): sin `heartbeat`, la actividad vuelve sola a Inicio con un comentario.
+- La reserva dura `LEASE_MINUTES` (30): sin `heartbeat`, una actividad en Proceso vuelve sola a Inicio con un comentario; una sesión de revisión/QA solo se cierra, sin mover la tarjeta.
 - Las acciones aceptan `idempotency_key`: un reintento no duplica evidencias ni transiciones.
 - Los errores traen `next_step` (p. ej. `EVIDENCE_REQUIRED` → `upload_evidence`).
 - Límite de `MCP_RATE_PER_MIN` peticiones por minuto y token. Revocar un token corta el acceso al instante.

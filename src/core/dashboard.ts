@@ -72,6 +72,7 @@ export async function getDashboard(actor: Actor) {
     db
       .select({
         runId: runs.id,
+        kind: runs.kind,
         startedAt: runs.startedAt,
         model: runs.model,
         agentName: agents.name,
@@ -342,7 +343,7 @@ export const FEED_KINDS = {
   comments: ["comment.created"],
   evidence: ["evidence.added", "evidence.removed"],
   edits: ["activity.created", "activity.updated", "activity.handover", "activity.deleted"],
-  progress: ["activity.progress"],
+  progress: ["activity.progress", "activity.session_started", "activity.session_ended"],
 } as const;
 
 export const feedQuery = z.object({

@@ -19,7 +19,7 @@ import { EvidenceUploader } from "@/components/evidence-uploader";
 import { EvidenceList } from "@/components/evidence-list";
 import { TransitionDialog, type PendingTransition } from "@/components/transition-dialog";
 import { usePauseLive } from "@/components/live";
-import { Gear, PHASE_COLOR, PHASE_LABEL, PriorityJewel } from "@/components/ui";
+import { Gear, PHASE_COLOR, PHASE_LABEL, PriorityJewel, RUN_KIND_BY } from "@/components/ui";
 import { ActivityDialog } from "./activity-dialog";
 import type { BoardColumn } from "./board";
 
@@ -43,6 +43,8 @@ const EVENT_LABEL: Record<string, string> = {
   "activity.claim": "tomó la actividad",
   "activity.release": "liberó la actividad",
   "activity.progress": "informó progreso",
+  "activity.session_started": "empezó a revisar o probar",
+  "activity.session_ended": "terminó de revisar o probar",
   "activity.submit": "envió a Revisión",
   "activity.approve": "aprobó",
   "activity.reject": "devolvió a Proceso",
@@ -155,7 +157,7 @@ export function ActivityPanel({
               <Gear size={26} className="anim-spin-slow text-lume" />
               <div className="text-sm">
                 <p>
-                  En ejecución por <strong>{activeRun.agentName ?? "trabajo humano"}</strong>
+                  {RUN_KIND_BY[activeRun.kind]} <strong>{activeRun.agentName ?? "trabajo humano"}</strong>
                   {activeRun.agentName && <> · responsable {activeRun.userName}</>}
                   {activeRun.model && <span className="ml-1 font-mono text-xs text-ink-3">({activeRun.model})</span>}
                 </p>

@@ -257,7 +257,7 @@ export function WhereAmI({ projects, running, userId }: { projects: WhereProject
             )}
 
             <section className="space-y-1 border-t border-line-soft pt-3">
-              <h2 className={heading}><Icon name="pulse" size={13} />Ahora en Proceso</h2>
+              <h2 className={heading}><Icon name="pulse" size={13} />Trabajando ahora</h2>
               {hasRunning ? (
                 <ul className="space-y-0.5">
                   {running.map((r) => (
@@ -271,7 +271,7 @@ export function WhereAmI({ projects, running, userId }: { projects: WhereProject
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-ink-3">No tienes actividades en Proceso ahora mismo.</p>
+                <p className="text-sm text-ink-3">No tienes trabajo en curso ahora mismo.</p>
               )}
             </section>
 

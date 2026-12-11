@@ -132,7 +132,7 @@ export async function getBoard(actor: Actor, projectId: string) {
   const ids = acts.map((a) => a.id);
   const running = ids.length
     ? await db
-        .select({ activityId: runs.activityId, agentName: agents.name, startedAt: runs.startedAt, progress: runs.progress, progressNote: runs.progressNote, heartbeatAt: runs.heartbeatAt })
+        .select({ activityId: runs.activityId, kind: runs.kind, agentName: agents.name, startedAt: runs.startedAt, progress: runs.progress, progressNote: runs.progressNote, heartbeatAt: runs.heartbeatAt })
         .from(runs)
         .leftJoin(agents, eq(agents.id, runs.agentId))
         .where(and(inArray(runs.activityId, ids), eq(runs.status, "running")))
@@ -161,7 +161,7 @@ export async function getBoard(actor: Actor, projectId: string) {
       assignees: assignees.filter((x) => x.activityId === a.id).map(({ id, name }) => ({ id, name })),
       running: (() => {
         const r = running.find((x) => x.activityId === a.id);
-        return r ? { agentName: r.agentName, startedAt: r.startedAt.toISOString(), progress: r.progress, progressNote: r.progressNote, heartbeatAt: r.heartbeatAt?.toISOString() ?? null } : null;
+        return r ? { kind: r.kind, agentName: r.agentName, startedAt: r.startedAt.toISOString(), progress: r.progress, progressNote: r.progressNote, heartbeatAt: r.heartbeatAt?.toISOString() ?? null } : null;
       })(),
       evidenceCount: evCounts.find((x) => x.activityId === a.id)?.n ?? 0,
     })),

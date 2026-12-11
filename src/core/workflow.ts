@@ -71,14 +71,34 @@ export async function loadActivityAccess(actor: Actor, activityId: string, tx: T
   return { activity: row.a, column: row.col, projectKey: row.projectKey, assigneeIds, isAssignee };
 }
 
+/** Ejecución de trabajo (Proceso) en curso. Las sesiones de revisión/QA tienen su propio helper. */
 async function activeRunOf(tx: Tx | typeof db, activityId: string) {
   const [r] = await tx
     .select()
     .from(runs)
-    .where(and(eq(runs.activityId, activityId), eq(runs.status, "running")))
+    .where(and(eq(runs.activityId, activityId), eq(runs.status, "running"), eq(runs.kind, "work")))
     .orderBy(desc(runs.startedAt))
     .limit(1);
   return r ?? null;
+}
+
+/** Sesión de revisión/QA en curso (Inicio o Revisión); no mueve la actividad. */
+async function activeSessionOf(tx: Tx | typeof db, activityId: string) {
+  const [r] = await tx
+    .select()
+    .from(runs)
+    .where(and(eq(runs.activityId, activityId), eq(runs.status, "running"), ne(runs.kind, "work")))
+    .orderBy(desc(runs.startedAt))
+    .limit(1);
+  return r ?? null;
+}
+
+/** Cierra las sesiones de revisión/QA abiertas (al cambiar de fase o vencer la reserva). */
+async function closeSessions(tx: Tx, activityId: string) {
+  await tx
+    .update(runs)
+    .set({ status: "released", endedAt: new Date(), leaseExpiresAt: null })
+    .where(and(eq(runs.activityId, activityId), eq(runs.status, "running"), ne(runs.kind, "work")));
 }
 
 async function lastRunWithStatus(tx: Tx, activityId: string, status: "submitted") {
@@ -199,6 +219,9 @@ export async function transition(actor: Actor, activityId: string, raw: Transiti
     const comment = (kind: "rejection" | "approval" | "release" | "reopen", body?: string) =>
       body ? tx.insert(comments).values({ activityId, authorUserId: actor.id, authorAgentId: actorAgentId, kind, body }) : null;
 
+    // Una sesión de revisión/QA no sobrevive a un cambio de fase.
+    await closeSessions(tx, activityId);
+
     switch (type) {
       case "claim": {
         if (await activeRunOf(tx, activityId)) throw new DomainError("ALREADY_CLAIMED", "La actividad ya tiene una ejecución en curso");
@@ -318,14 +341,23 @@ export const heartbeatInput = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
-/** Renueva la reserva del agente sobre su ejecución en curso e informa progreso. */
+/**
+ * Renueva la reserva del agente sobre su ejecución (Proceso) o su sesión de revisión/QA
+ * (Inicio, Revisión) e informa progreso.
+ */
 export async function heartbeat(actor: Actor, activityId: string, agentId: string, raw: z.input<typeof heartbeatInput>) {
   const input = heartbeatInput.parse(raw);
   return db.transaction(async (tx) => {
     const { activity, column } = await loadActivityAccess(actor, activityId, tx);
-    if (column.phase !== "PROCESO") throw new DomainError("NOT_IN_PROGRESS", "La actividad no está en Proceso", "get_activity");
-    const run = await activeRunOf(tx, activityId);
-    if (!run) throw new DomainError("NO_ACTIVE_RUN", "La actividad no tiene una ejecución en curso", "claim_activity");
+    if (column.phase === "FIN") throw new DomainError("NOT_IN_PROGRESS", "La actividad ya está terminada", "get_activity");
+    const working = column.phase === "PROCESO";
+    const run = working ? await activeRunOf(tx, activityId) : await activeSessionOf(tx, activityId);
+    if (!run)
+      throw new DomainError(
+        "NO_ACTIVE_RUN",
+        working ? "La actividad no tiene una ejecución en curso" : "La actividad no tiene una sesión de trabajo en curso",
+        working ? "claim_activity" : "start_session",
+      );
     if (run.agentId && run.agentId !== agentId)
       throw new DomainError("NOT_YOUR_RUN", "La ejecución en curso pertenece a otro agente", "get_next_activity");
     const lease = leaseUntil();
@@ -348,9 +380,96 @@ export async function heartbeat(actor: Actor, activityId: string, agentId: strin
         actorAgentId: agentId,
         via: "mcp",
         type: "activity.progress",
-        payload: { progress: input.progress ?? run.progress, note: input.note },
+        payload: { progress: input.progress ?? run.progress, note: input.note, kind: run.kind },
       });
     return { leaseExpiresAt: lease.toISOString(), progress: input.progress ?? run.progress };
+  });
+}
+
+/* ───────────────────────── Sesiones de revisión / QA ───────────────────────── */
+
+export const sessionInput = z.object({
+  kind: z.enum(["review", "qa"]),
+  /** Agente que trabaja (null = una persona). Por MCP es siempre el del token. */
+  agentId: z.uuid().nullable().optional(),
+  model: z.string().trim().max(80).nullable().optional(),
+  note: z.string().trim().max(500).optional(),
+});
+export type SessionInput = z.input<typeof sessionInput>;
+
+/**
+ * Declara que alguien (persona o agente) está revisando o probando la actividad en Inicio o
+ * Revisión. Solo hay una sesión a la vez; no cambia de columna ni de fase.
+ */
+export async function startSession(actor: Actor, activityId: string, raw: SessionInput, via: Via = "web", actorAgentId: string | null = null) {
+  const input = sessionInput.parse(raw);
+  return db.transaction(async (tx) => {
+    await tx.select({ id: activities.id }).from(activities).where(eq(activities.id, activityId)).for("update");
+    const { activity, column, isAssignee, projectKey } = await loadActivityAccess(actor, activityId, tx);
+    const check = canReorder(actor, isAssignee);
+    if (!check.ok) throw new DomainError("FORBIDDEN", check.reason);
+    if (column.phase === "PROCESO")
+      throw new DomainError("USE_CLAIM", "En Proceso el trabajo se declara con la ejecución (claim_activity y heartbeat)", "heartbeat");
+    if (column.phase === "FIN") throw new DomainError("NOT_IN_PROGRESS", "La actividad ya está terminada", "get_activity");
+    if ((await activeSessionOf(tx, activityId)) || (await activeRunOf(tx, activityId)))
+      throw new DomainError("SESSION_ACTIVE", "La actividad ya tiene a alguien trabajando", "get_activity");
+
+    const agentId = actorAgentId ?? input.agentId ?? null;
+    let agentName: string | null = null;
+    if (agentId) {
+      const [ag] = await tx.select().from(agents).where(eq(agents.id, agentId)).for("key share");
+      if (!ag || !ag.active) throw new DomainError("BAD_AGENT", "Agente no encontrado o inactivo");
+      if (ag.ownerUserId !== actor.id && !isAdminOrAbove(actor))
+        throw new DomainError("FORBIDDEN", "Solo puedes usar agentes de los que eres responsable");
+      agentName = ag.name;
+    }
+    const lease = via === "mcp" ? leaseUntil() : null;
+    const [run] = await tx
+      .insert(runs)
+      .values({
+        activityId,
+        userId: actor.id,
+        agentId,
+        model: input.model ?? null,
+        kind: input.kind,
+        leaseExpiresAt: lease,
+        heartbeatAt: lease ? new Date() : null,
+        progressNote: input.note ?? null,
+      })
+      .returning();
+    await tx.insert(events).values({
+      projectId: activity.projectId,
+      activityId,
+      actorUserId: actor.id,
+      actorAgentId,
+      via,
+      type: "activity.session_started",
+      payload: { ref: `${projectKey}-${activity.number}`, runId: run.id, kind: input.kind, agentName },
+    });
+    return { runId: run.id, kind: input.kind, leaseExpiresAt: lease?.toISOString() ?? null };
+  });
+}
+
+/** Termina la sesión de revisión/QA en curso. La puede cerrar quien la abrió, su agente o un Admin. */
+export async function endSession(actor: Actor, activityId: string, via: Via = "web", actorAgentId: string | null = null) {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: activities.id }).from(activities).where(eq(activities.id, activityId)).for("update");
+    const { activity, projectKey } = await loadActivityAccess(actor, activityId, tx);
+    const run = await activeSessionOf(tx, activityId);
+    if (!run) throw new DomainError("NO_ACTIVE_RUN", "La actividad no tiene una sesión de trabajo en curso", "get_activity");
+    const own = run.userId === actor.id && (!run.agentId || run.agentId === actorAgentId || !actorAgentId);
+    if (!own && !isAdminOrAbove(actor)) throw new DomainError("FORBIDDEN", "Solo quien inició la sesión o un Admin puede cerrarla");
+    await tx.update(runs).set({ status: "released", endedAt: new Date(), leaseExpiresAt: null }).where(eq(runs.id, run.id));
+    await tx.insert(events).values({
+      projectId: activity.projectId,
+      activityId,
+      actorUserId: actor.id,
+      actorAgentId,
+      via,
+      type: "activity.session_ended",
+      payload: { ref: `${projectKey}-${activity.number}`, runId: run.id, kind: run.kind },
+    });
+    return { runId: run.id, kind: run.kind };
   });
 }
 
@@ -360,7 +479,7 @@ export async function heartbeat(actor: Actor, activityId: string, agentId: strin
  */
 export async function expireLeases() {
   const expired = await db
-    .select({ runId: runs.id, activityId: runs.activityId, agentId: runs.agentId, userId: runs.userId })
+    .select({ runId: runs.id, activityId: runs.activityId, agentId: runs.agentId, userId: runs.userId, kind: runs.kind })
     .from(runs)
     .where(and(eq(runs.status, "running"), sql`${runs.leaseExpiresAt} < now()`));
   for (const r of expired) {
@@ -368,6 +487,19 @@ export async function expireLeases() {
       const [locked] = await tx.select().from(activities).where(eq(activities.id, r.activityId)).for("update");
       const [run] = await tx.select().from(runs).where(eq(runs.id, r.runId));
       if (!locked || !run || run.status !== "running") return;
+      if (run.kind !== "work") {
+        // Sesión de revisión/QA: se cierra sin mover la actividad.
+        await tx.update(runs).set({ status: "released", endedAt: new Date(), leaseExpiresAt: null }).where(eq(runs.id, run.id));
+        await tx.insert(events).values({
+          projectId: locked.projectId,
+          activityId: locked.id,
+          actorAgentId: run.agentId,
+          via: "system",
+          type: "activity.session_ended",
+          payload: { runId: run.id, kind: run.kind, reason: "lease_expired" },
+        });
+        return;
+      }
       const [from] = await tx.select().from(columns).where(eq(columns.id, locked.columnId));
       const to = await phaseColumn(locked.projectId, "INICIO", tx);
       await tx.update(runs).set({ status: "released", endedAt: new Date(), leaseExpiresAt: null }).where(eq(runs.id, run.id));
@@ -529,6 +661,7 @@ export async function getActivityDetail(actor: Actor, activityId: string) {
       .select({
         id: runs.id,
         status: runs.status,
+        kind: runs.kind,
         model: runs.model,
         summary: runs.summary,
         tokensIn: runs.tokensIn,

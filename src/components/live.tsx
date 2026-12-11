@@ -22,6 +22,8 @@ const VERB: Record<string, string> = {
   "activity.claim": "tomó",
   "activity.release": "liberó",
   "activity.progress": "informó progreso en",
+  "activity.session_started": "empezó a revisar o probar",
+  "activity.session_ended": "terminó de revisar o probar en",
   "activity.submit": "envió a Revisión",
   "activity.approve": "aprobó",
   "activity.reject": "devolvió",

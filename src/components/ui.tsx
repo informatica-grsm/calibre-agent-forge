@@ -15,6 +15,11 @@ export const PHASE_COLOR: Record<Phase, string> = {
   FIN: "var(--ok)",
 };
 
+/** Qué está haciendo quien trabaja en la actividad (gerundio para la etiqueta, frase para el detalle). */
+export const RUN_KIND_LABEL = { work: "Ejecutando", review: "Revisando", qa: "Probando" } as const;
+export const RUN_KIND_BY = { work: "En ejecución por", review: "En revisión por", qa: "En pruebas por" } as const;
+export type RunKindName = keyof typeof RUN_KIND_LABEL;
+
 export const ROLE_LABEL = {
   SUPER_ADMIN: "Super Admin",
   ADMIN: "Admin",

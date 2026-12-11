@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Gear, PHASE_COLOR, PriorityJewel } from "@/components/ui";
+import { Gear, PHASE_COLOR, PriorityJewel, RUN_KIND_LABEL } from "@/components/ui";
 import { PHASES } from "@/db/schema";
 import type { BoardActivity, BoardColumn } from "./board";
 
@@ -92,6 +92,7 @@ export function ListView({ rows, projectKey, onOpen }: { rows: Row[]; projectKey
                   {a.running ? (
                     <span className="inline-flex items-center gap-1 text-lume">
                       <Gear size={12} className="anim-spin-slow" />
+                      {a.running.kind !== "work" && <span className="opacity-80">{RUN_KIND_LABEL[a.running.kind]}</span>}
                       {a.running.agentName ?? "humano"}
                       {a.running.progress != null && <span className="text-ink-3"> · {a.running.progress}%</span>}
                     </span>
