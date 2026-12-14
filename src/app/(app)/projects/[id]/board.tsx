@@ -17,6 +17,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { sortActivitiesByColumnWait, type ColumnWaitSort } from "@/core/board-wait-sort";
 import { canChangePhase, canReorder, resolveTransition, type Actor } from "@/core/permissions";
 import type { Phase, Priority } from "@/db/schema";
 import { getTransitionContextAction, reorderActivityAction } from "@/app/actions";
@@ -26,7 +27,7 @@ import { DialRing, Gear, PHASE_COLOR, PHASE_LABEL, PriorityJewel, RUN_KIND_BY, R
 import { ActivityDialog } from "./activity-dialog";
 import { AddColumnButton, ColumnMenu } from "./column-controls";
 import { ListView } from "./list-view";
-import { useNow } from "@/components/elapsed";
+import { Elapsed, useNow } from "@/components/elapsed";
 
 export type BoardColumn = { id: string; name: string; phase: Phase; wipLimit: number | null; isDefault: boolean };
 export type BoardActivity = {
@@ -44,6 +45,7 @@ export type BoardActivity = {
   evidenceCount?: number;
   dueAt: string | null;
   rejectCount: number;
+  columnEnteredAt: string;
   updatedAt: string;
 };
 type Perms = { createActivity: boolean; editActivity: boolean; configureColumns: boolean };
@@ -114,6 +116,7 @@ export function Board({
   const [query, setQuery] = useState("");
   const [onlyMine, setOnlyMine] = useState(false);
   const [view, setView] = useState<"board" | "list">("board");
+  const [columnSort, setColumnSort] = useState<Record<string, ColumnWaitSort>>({});
   const searchRef = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
   const [pendingT, setPendingT] = useState<(PendingTransition & { snapshot: Items }) | null>(null);
@@ -217,15 +220,24 @@ export function Board({
       const r = allowed(id, start.col, overCol);
       if (!r.ok) setError(r.reason);
     } else if (overCol === col) {
-      const from = items[col].indexOf(id);
-      const to = items[col].indexOf(String(e.over.id));
-      if (to !== -1 && from !== to) next = { ...items, [col]: arrayMove(items[col], from, to) };
+      const sortMode = columnSort[col] ?? "manual";
+      const currentOrder =
+        sortMode === "manual"
+          ? items[col]
+          : sortActivitiesByColumnWait(items[col].map((activityId) => byId.get(activityId)!), sortMode).map((activity) => activity.id);
+      const from = currentOrder.indexOf(id);
+      const to = currentOrder.indexOf(String(e.over.id));
+      if (to !== -1 && from !== to) {
+        next = { ...items, [col]: arrayMove(currentOrder, from, to) };
+        if (sortMode !== "manual") setColumnSort((current) => ({ ...current, [col]: "manual" }));
+      }
     }
     setItems(next);
 
     const index = next[col].indexOf(id);
-    const prevIndex = start.snapshot[start.col].indexOf(id);
-    if (col === start.col && index === prevIndex) return;
+    const sameColumnOrderChanged =
+      col === start.col && next[col].some((activityId, position) => activityId !== start.snapshot[start.col][position]);
+    if (col === start.col && !sameColumnOrderChanged) return;
 
     const fromPhase = colById.get(start.col)!.phase;
     const toCol = colById.get(col)!;
@@ -248,6 +260,8 @@ export function Board({
       if (r?.error) {
         setItems(start.snapshot);
         setError(r.error);
+      } else {
+        router.refresh();
       }
     });
   }
@@ -334,7 +348,11 @@ export function Board({
           <div className="flex min-w-max gap-4">
             {columns.map((c, i) => {
               const ids = items[c.id] ?? [];
-              const shown = ids.filter((id) => visible(byId.get(id)!));
+              const sortMode = columnSort[c.id] ?? "manual";
+              const shown = sortActivitiesByColumnWait(
+                ids.filter((id) => visible(byId.get(id)!)).map((id) => byId.get(id)!),
+                sortMode,
+              ).map((activity) => activity.id);
               const phaseStart = i === 0 || columns[i - 1].phase !== c.phase;
               return (
                 <Column
@@ -342,6 +360,8 @@ export function Board({
                   column={c}
                   ids={shown}
                   count={ids.length}
+                  sortMode={sortMode}
+                  onSortModeChange={(mode) => setColumnSort((current) => ({ ...current, [c.id]: mode }))}
                   showPhase={phaseStart}
                   dropBlocked={!!origin && origin.col !== c.id && activeId !== null && !allowed(activeId, origin.col, c.id).ok}
                   menu={perms.configureColumns ? <ColumnMenu projectId={projectId} column={c} /> : null}
@@ -386,7 +406,10 @@ export function Board({
             setItems(pendingT.snapshot);
             setPendingT(null);
           }}
-          onDone={() => setPendingT(null)}
+          onDone={() => {
+            setPendingT(null);
+            router.refresh();
+          }}
         />
       )}
     </>
@@ -397,6 +420,8 @@ function Column({
   column,
   ids,
   count,
+  sortMode,
+  onSortModeChange,
   showPhase,
   dropBlocked,
   menu,
@@ -405,6 +430,8 @@ function Column({
   column: BoardColumn;
   ids: string[];
   count: number;
+  sortMode: ColumnWaitSort;
+  onSortModeChange: (mode: ColumnWaitSort) => void;
   showPhase: boolean;
   dropBlocked: boolean;
   menu: React.ReactNode;
@@ -436,6 +463,19 @@ function Column({
             {showPhase ? `Fase · ${PHASE_LABEL[column.phase]}` : PHASE_LABEL[column.phase]}
             {column.wipLimit ? ` · WIP ${column.wipLimit}` : ""}
           </p>
+          <label className="mt-2 flex min-w-0 items-center gap-1.5 text-[.65rem] text-ink-3">
+            <span>Orden</span>
+            <select
+              aria-label={`Ordenar actividades en ${column.name}`}
+              className="field min-w-0 flex-1 !py-1 text-[.65rem]"
+              value={sortMode}
+              onChange={(event) => onSortModeChange(event.target.value as ColumnWaitSort)}
+            >
+              <option value="manual">Manual</option>
+              <option value="oldest">Espera · antiguas primero</option>
+              <option value="newest">Espera · recientes primero</option>
+            </select>
+          </label>
         </div>
         {menu}
       </header>
@@ -507,6 +547,9 @@ function CardBody({ a, projectKey, phase, lifted = false }: { a: BoardActivity; 
         )}
       </div>
       <h3 className="text-sm leading-snug">{a.title}</h3>
+      <p className="mt-1 text-[.68rem] text-gold" title="Tiempo en la columna actual">
+        Espera <Elapsed since={a.columnEnteredAt} />
+      </p>
       {a.running?.progress != null && (
         <div className="mt-2" title={a.running.progressNote ?? undefined}>
           <div className="h-1 overflow-hidden rounded-full bg-line-soft" role="progressbar" aria-valuenow={a.running.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso informado por el agente">

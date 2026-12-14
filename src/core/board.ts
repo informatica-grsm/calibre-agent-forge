@@ -109,6 +109,7 @@ export async function getBoard(actor: Actor, projectId: string) {
       parentId: activities.parentId,
       dueAt: activities.dueAt,
       rejectCount: activities.rejectCount,
+      createdAt: activities.createdAt,
       updatedAt: activities.updatedAt,
     })
     .from(activities)
@@ -130,6 +131,15 @@ export async function getBoard(actor: Actor, projectId: string) {
     : [];
 
   const ids = acts.map((a) => a.id);
+  const columnEntries = ids.length
+    ? await db
+        .select({ activityId: events.activityId, enteredAt: sql<string>`max(${events.createdAt})::text` })
+        .from(events)
+        .innerJoin(activities, eq(activities.id, events.activityId))
+        .where(and(inArray(activities.id, ids), eq(events.toColumnId, activities.columnId)))
+        .groupBy(events.activityId)
+    : [];
+  const columnEntryByActivity = new Map(columnEntries.map((entry) => [entry.activityId, entry.enteredAt]));
   const running = ids.length
     ? await db
         .select({ activityId: runs.activityId, kind: runs.kind, agentName: agents.name, startedAt: runs.startedAt, progress: runs.progress, progressNote: runs.progressNote, heartbeatAt: runs.heartbeatAt })
@@ -158,6 +168,7 @@ export async function getBoard(actor: Actor, projectId: string) {
     columns: cols,
     activities: acts.map((a) => ({
       ...a,
+      columnEnteredAt: columnEntryByActivity.get(a.id) ?? a.createdAt.toISOString(),
       assignees: assignees.filter((x) => x.activityId === a.id).map(({ id, name }) => ({ id, name })),
       running: (() => {
         const r = running.find((x) => x.activityId === a.id);

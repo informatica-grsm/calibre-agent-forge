@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { addCommentAction } from "@/app/actions";
 import {
   canAddEvidence,
@@ -25,6 +25,23 @@ import { ActivityDialog } from "./activity-dialog";
 import type { BoardColumn } from "./board";
 
 type Tab = "detalle" | "evidencias" | "comentarios" | "ejecuciones" | "historial";
+
+const noViewportSubscription = () => () => {};
+const subscribeToVisualViewport = (onChange: () => void) => {
+  const viewport = window.visualViewport;
+  if (!viewport) return () => {};
+  viewport.addEventListener("resize", onChange);
+  viewport.addEventListener("scroll", onChange);
+  return () => {
+    viewport.removeEventListener("resize", onChange);
+    viewport.removeEventListener("scroll", onChange);
+  };
+};
+const getVisualViewportSnapshot = () => {
+  const viewport = window.visualViewport;
+  return viewport ? `${viewport.offsetTop}:${viewport.height}` : "";
+};
+const getServerVisualViewportSnapshot = () => "";
 
 const fmt = (d: Date | string | null) =>
   d ? new Date(d).toLocaleString("es", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -82,6 +99,16 @@ export function ActivityPanel({
   const [tab, setTab] = useState<Tab>("detalle");
   const [editing, setEditing] = useState(false);
   const [pendingT, setPendingT] = useState<PendingTransition | null>(null);
+  const visualViewportSnapshot = useSyncExternalStore(
+    tab === "comentarios" ? subscribeToVisualViewport : noViewportSubscription,
+    getVisualViewportSnapshot,
+    getServerVisualViewportSnapshot,
+  );
+  const [viewportTop, viewportHeight] = visualViewportSnapshot.split(":").map(Number);
+  const visualViewportBounds = visualViewportSnapshot ? { top: viewportTop, height: viewportHeight } : null;
+  const currentViewportHeight = visualViewportBounds?.height ?? Number.POSITIVE_INFINITY;
+  const compactCommentsPanel = tab === "comentarios" && currentViewportHeight < 520;
+  const minimalCommentsPanel = compactCommentsPanel && currentViewportHeight < 360;
 
   usePauseLive(pendingT !== null || editing);
   const close = () => router.push(`/projects/${projectId}`, { scroll: false });
@@ -124,83 +151,97 @@ export function ActivityPanel({
   ];
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+    <div
+      className="fixed inset-x-0 top-0 z-50 flex h-dvh justify-end"
+      style={tab === "comentarios" && visualViewportBounds ? { top: visualViewportBounds.top, height: visualViewportBounds.height } : undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="panel-title"
+    >
       <button className="absolute inset-0 cursor-default bg-black/40 backdrop-blur-[2px]" aria-label="Cerrar panel" onClick={close} />
       <aside className="plate relative flex h-full w-full max-w-3xl flex-col overflow-hidden !rounded-none !rounded-l-2xl">
         {/* Cabecera */}
-        <header className="border-b border-line-soft px-6 pb-4 pt-5">
+        <header className={`shrink-0 border-b border-line-soft ${compactCommentsPanel ? "px-4 pb-2 pt-2" : "px-6 pb-4 pt-5"}`}>
           <div className="flex items-center gap-3">
-            <PriorityJewel priority={a.priority} withLabel />
+            {!compactCommentsPanel && <PriorityJewel priority={a.priority} withLabel />}
             <CopyRef value={ref} />
-            <span className="rounded-full border px-2 py-0.5 text-xs" style={{ color: PHASE_COLOR[column.phase], borderColor: PHASE_COLOR[column.phase] }}>
-              {column.name}
-              {column.name !== PHASE_LABEL[column.phase] && ` · ${PHASE_LABEL[column.phase]}`}
-            </span>
-            {a.rejectCount > 0 && <span className="font-mono text-xs text-ruby">↺ {a.rejectCount} devoluciones</span>}
+            {!compactCommentsPanel && (
+              <>
+                <span className="rounded-full border px-2 py-0.5 text-xs" style={{ color: PHASE_COLOR[column.phase], borderColor: PHASE_COLOR[column.phase] }}>
+                  {column.name}
+                  {column.name !== PHASE_LABEL[column.phase] && ` · ${PHASE_LABEL[column.phase]}`}
+                </span>
+                {a.rejectCount > 0 && <span className="font-mono text-xs text-ruby">↺ {a.rejectCount} devoluciones</span>}
+              </>
+            )}
             <button onClick={close} className="btn btn-ghost ml-auto h-8 w-8 justify-center p-0" aria-label="Cerrar">
               ✕
             </button>
           </div>
-          <h2 id="panel-title" className="mt-3 text-2xl font-semibold leading-tight tracking-tight">
+          <h2 id="panel-title" className={compactCommentsPanel ? "mt-1 truncate text-base font-semibold leading-tight tracking-tight" : "mt-3 text-2xl font-semibold leading-tight tracking-tight"}>
             {a.title}
           </h2>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
-            <span>Asignados: {a.assignees.length ? a.assignees.map((x) => x.name).join(", ") : "sin asignar"}</span>
-            {a.dueAt && (
-              <span suppressHydrationWarning>
-                Fecha límite: <time dateTime={new Date(a.dueAt).toISOString()}>{new Date(a.dueAt).toLocaleDateString("es")}</time>
-              </span>
-            )}
-          </div>
-
-          {activeRun && (
-            <div className="mt-4 flex items-center gap-3 rounded-xl border border-line-soft bg-bg/60 px-3 py-2.5">
-              <Gear size={26} className="anim-spin-slow text-lume" />
-              <div className="text-sm">
-                <p>
-                  {RUN_KIND_BY[activeRun.kind]} <strong>{activeRun.agentName ?? "trabajo humano"}</strong>
-                  {activeRun.agentName && <> · responsable {activeRun.userName}</>}
-                  {activeRun.model && <span className="ml-1 font-mono text-xs text-ink-3">({activeRun.model})</span>}
-                </p>
-                <p className="text-xs text-ink-3" suppressHydrationWarning>
-                  Desde {fmt(activeRun.startedAt)} · {duration(activeRun.startedAt, null)}
-                  {activeRun.leaseExpiresAt && <> · reserva hasta {new Date(activeRun.leaseExpiresAt).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</>}
-                </p>
-                {activeRun.progress != null && (
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <div className="h-1.5 w-28 overflow-hidden rounded-full bg-line-soft" aria-hidden>
-                      <div className="h-full rounded-full bg-lume" style={{ width: `${activeRun.progress}%` }} />
-                    </div>
-                    <span className="text-xs">
-                      {activeRun.progress}%{activeRun.progressNote ? ` · ${activeRun.progressNote}` : ""}
-                    </span>
-                  </div>
+          {!compactCommentsPanel && (
+            <>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
+                <span>Asignados: {a.assignees.length ? a.assignees.map((x) => x.name).join(", ") : "sin asignar"}</span>
+                {a.dueAt && (
+                  <span suppressHydrationWarning>
+                    Fecha límite: <time dateTime={new Date(a.dueAt).toISOString()}>{new Date(a.dueAt).toLocaleDateString("es")}</time>
+                  </span>
                 )}
               </div>
-            </div>
-          )}
 
-          <div className="mt-4 flex flex-wrap gap-2">
-            {actions.map(({ type, target }) => (
-              <button
-                key={type + target.id}
-                className={`btn ${type === "reject" ? "btn-danger" : type === "approve" || type === "submit" || type === "claim" ? "btn-primary" : ""}`}
-                onClick={() => startTransitionDialog(type, target)}
-              >
-                {type === "reopen" ? `Reabrir en ${target.name}` : TRANSITION_LABEL[type]}
-              </button>
-            ))}
-            {isAdminOrQA(actor) && (
-              <button className="btn btn-ghost ml-auto" onClick={() => setEditing(true)}>
-                Editar
-              </button>
-            )}
-          </div>
+              {activeRun && (
+                <div className="mt-4 flex items-center gap-3 rounded-xl border border-line-soft bg-bg/60 px-3 py-2.5">
+                  <Gear size={26} className="anim-spin-slow text-lume" />
+                  <div className="text-sm">
+                    <p>
+                      {RUN_KIND_BY[activeRun.kind]} <strong>{activeRun.agentName ?? "trabajo humano"}</strong>
+                      {activeRun.agentName && <> · responsable {activeRun.userName}</>}
+                      {activeRun.model && <span className="ml-1 font-mono text-xs text-ink-3">({activeRun.model})</span>}
+                    </p>
+                    <p className="text-xs text-ink-3" suppressHydrationWarning>
+                      Desde {fmt(activeRun.startedAt)} · {duration(activeRun.startedAt, null)}
+                      {activeRun.leaseExpiresAt && <> · reserva hasta {new Date(activeRun.leaseExpiresAt).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</>}
+                    </p>
+                    {activeRun.progress != null && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <div className="h-1.5 w-28 overflow-hidden rounded-full bg-line-soft" aria-hidden>
+                          <div className="h-full rounded-full bg-lume" style={{ width: `${activeRun.progress}%` }} />
+                        </div>
+                        <span className="text-xs">
+                          {activeRun.progress}%{activeRun.progressNote ? ` · ${activeRun.progressNote}` : ""}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {actions.map(({ type, target }) => (
+                  <button
+                    key={type + target.id}
+                    className={`btn ${type === "reject" ? "btn-danger" : type === "approve" || type === "submit" || type === "claim" ? "btn-primary" : ""}`}
+                    onClick={() => startTransitionDialog(type, target)}
+                  >
+                    {type === "reopen" ? `Reabrir en ${target.name}` : TRANSITION_LABEL[type]}
+                  </button>
+                ))}
+                {isAdminOrQA(actor) && (
+                  <button className="btn btn-ghost ml-auto" onClick={() => setEditing(true)}>
+                    Editar
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </header>
 
         {/* Pestañas */}
-        <div role="tablist" aria-label="Secciones de la actividad" className="flex gap-1 overflow-x-auto border-b border-line-soft px-4">
-          {tabs.map((t) => (
+        <div role="tablist" aria-label="Secciones de la actividad" className={`flex shrink-0 gap-1 overflow-x-auto border-b border-line-soft ${minimalCommentsPanel ? "px-2" : "px-4"}`}>
+          {tabs.filter((t) => !minimalCommentsPanel || t.id === tab).map((t) => (
             <button
               key={t.id}
               role="tab"
@@ -208,7 +249,7 @@ export function ActivityPanel({
               aria-selected={tab === t.id}
               aria-controls={`tabpanel-${t.id}`}
               onClick={() => setTab(t.id)}
-              className={`relative whitespace-nowrap px-3 py-3 text-sm ${tab === t.id ? "text-ink" : "text-ink-3 hover:text-ink"}`}
+              className={`relative whitespace-nowrap px-3 ${compactCommentsPanel ? "py-1" : "py-3"} text-sm ${tab === t.id ? "text-ink" : "text-ink-3 hover:text-ink"}`}
             >
               {t.label}
               {t.n != null && <span className="ml-1.5 font-mono text-xs text-ink-3">{t.n}</span>}
@@ -217,7 +258,12 @@ export function ActivityPanel({
           ))}
         </div>
 
-        <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex-1 overflow-y-auto px-6 py-5">
+        <div
+          role="tabpanel"
+          id={`tabpanel-${tab}`}
+          aria-labelledby={`tab-${tab}`}
+          className={tab === "comentarios" ? `flex min-h-0 flex-1 flex-col overflow-hidden ${minimalCommentsPanel ? "px-2 py-1" : compactCommentsPanel ? "px-4 py-2" : "px-6 py-5"}` : "flex-1 overflow-y-auto px-6 py-5"}
+        >
           {tab === "detalle" && (
             <div className="space-y-6">
               <Block label="Descripción / contexto" text={a.description} />
@@ -265,7 +311,7 @@ export function ActivityPanel({
             </div>
           )}
 
-          {tab === "comentarios" && <Comments projectId={projectId} activityId={a.id} items={detail.comments} canWrite={canComment(actor)} />}
+          {tab === "comentarios" && <Comments projectId={projectId} activityId={a.id} items={detail.comments} canWrite={canComment(actor)} compact={compactCommentsPanel} minimal={minimalCommentsPanel} />}
 
           {tab === "ejecuciones" && (
             <div className="space-y-3">
@@ -329,6 +375,7 @@ export function ActivityPanel({
           projectKey={projectKey}
           activity={{
             ...a,
+            columnEnteredAt: a.createdAt.toISOString(),
             dueAt: a.dueAt ? new Date(a.dueAt).toISOString() : null,
             updatedAt: new Date(a.updatedAt).toISOString(),
           }}
@@ -340,7 +387,17 @@ export function ActivityPanel({
           onDeleted={close}
         />
       )}
-      {pendingT && <TransitionDialog projectId={projectId} pending={pendingT} onClose={() => setPendingT(null)} onDone={() => setPendingT(null)} />}
+      {pendingT && (
+        <TransitionDialog
+          projectId={projectId}
+          pending={pendingT}
+          onClose={() => setPendingT(null)}
+          onDone={() => {
+            setPendingT(null);
+            if (pendingT.type === "approve") close();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -366,36 +423,42 @@ function Comments({
   activityId,
   items,
   canWrite,
+  compact,
+  minimal,
 }: {
   projectId: string;
   activityId: string;
   items: ActivityDetail["comments"];
   canWrite: boolean;
+  compact: boolean;
+  minimal: boolean;
 }) {
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   return (
-    <div className="space-y-4">
-      {items.length === 0 && <p className="py-4 text-center text-sm text-ink-3">Sin comentarios.</p>}
-      <ul className="space-y-3">
-        {items.map((c) => {
-          const style = COMMENT_STYLE[c.kind];
-          return (
-            <li key={c.id} className="rounded-xl border border-line-soft p-3" style={style ? { borderLeft: `3px solid ${style.color}` } : undefined}>
-              <div className="mb-1 flex items-center gap-2 text-xs">
-                <span className="font-medium text-ink">{c.agentName ? `${c.agentName} (${c.authorName})` : c.authorName}</span>
-                {style && <span style={{ color: style.color }}>{style.label}</span>}
-                <span className="ml-auto text-ink-3" suppressHydrationWarning>
-                  {fmt(c.createdAt)}
-                </span>
-              </div>
-              <p className="whitespace-pre-wrap text-sm text-ink-2">{c.body}</p>
-            </li>
-          );
-        })}
-      </ul>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {items.length === 0 && <p className="py-4 text-center text-sm text-ink-3">Sin comentarios.</p>}
+        <ul className="space-y-3">
+          {items.map((c) => {
+            const style = COMMENT_STYLE[c.kind];
+            return (
+              <li key={c.id} className="rounded-xl border border-line-soft p-3" style={style ? { borderLeft: `3px solid ${style.color}` } : undefined}>
+                <div className="mb-1 flex items-center gap-2 text-xs">
+                  <span className="font-medium text-ink">{c.agentName ? `${c.agentName} (${c.authorName})` : c.authorName}</span>
+                  {style && <span style={{ color: style.color }}>{style.label}</span>}
+                  <span className="ml-auto text-ink-3" suppressHydrationWarning>
+                    {fmt(c.createdAt)}
+                  </span>
+                </div>
+                <p className="whitespace-pre-wrap text-sm text-ink-2">{c.body}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       {canWrite && (
         <form
           onSubmit={(e) => {
@@ -409,10 +472,10 @@ function Comments({
               }
             });
           }}
-          className="space-y-2"
+          className={`shrink-0 border-t border-line-soft ${minimal ? "space-y-1 pt-1" : compact ? "space-y-1 pt-2" : "space-y-2 pt-4"}`}
         >
           <label className="sr-only" htmlFor="new-comment">Nuevo comentario</label>
-          <textarea id="new-comment" value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="Escribe un comentario o una pregunta para el equipo / agente…" className="field" />
+          <textarea id="new-comment" value={body} onChange={(e) => setBody(e.target.value)} rows={minimal ? 1 : compact ? 2 : 3} placeholder="Escribe un comentario o una pregunta para el equipo / agente…" className="field" />
           {error && <p role="alert" className="text-sm text-ruby">{error}</p>}
           <div className="flex justify-end">
             <button className="btn btn-primary" disabled={pending || !body.trim()}>
