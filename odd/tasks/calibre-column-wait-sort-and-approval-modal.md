@@ -38,8 +38,8 @@ Acceptance criteria (verbatim):
 Checks: isolated UI QA approving multiple disposable activities in sequence; verify an injected/observed failed approval leaves the dialog open with its error; `npm run typecheck`, `npm run lint`, `npm run build`.
 
 ## Tasks
-- T24 — S1 — inline — complete, submitted to REVISION — commit pending.
-- T25 — S2 — inline — complete, submitted to REVISION — commit pending.
+- T24 — S1 — inline — complete, submitted to REVISION — commit 1de1c53.
+- T25 — S2 — inline — complete, submitted to REVISION — commit 1de1c53.
 
 ## Log
 - L1 — User request (verbatim): “si ya testeaste pasar a terminado y empezar con las actividades 24 y 25”.
@@ -52,3 +52,4 @@ Checks: isolated UI QA approving multiple disposable activities in sequence; ver
 - L8 — T25 implementation: successful approval closes the activity detail and transition dialogs; failed approval keeps them open and displays the existing error. In the isolated local QA project, two sequential approvals returned to the refreshed board and appeared in Terminado. A third approval with a temporary FIN WIP limit of 2 displayed the backend rejection while the modal remained open and the activity stayed in Revisión; the WIP limit was restored to unlimited.
 - L9 — Version bumped to 0.6.0 for the feature delivery. `npm run build` passed after the version bump; static page generation logged non-blocking Better Auth QA-environment warnings for missing `BETTER_AUTH_URL` and a default secret.
 - L10 — Calibre submissions verified: COMPLETO-24 and COMPLETO-25 are both in REVISION with evidence and comments (evidence IDs `13617a6f-7c89-4861-bab0-c97252c14073` and `2f4e2917-2721-49c3-a69a-0e517e7951a0`). The approval request was not self-approved.
+- L11 — Local work-unit commit created on the feature branch: `1de1c53` (`feat(board): improve activity triage and review flow`), covering both task specifications and the pre-existing COMPLETO-23 working-tree changes explicitly included by the user. No remote push was performed.
