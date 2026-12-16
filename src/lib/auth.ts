@@ -4,6 +4,7 @@ import { nextCookies } from "better-auth/next-js";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { sessionLifetimeSeconds } from "./user-session-policy";
 
 // BETTER_AUTH_URL must be the origin only (no path). The sub-path prefix is stripped
 // in src/app/api/auth/[...all]/route.ts, so the server keeps the default /api/auth.
@@ -31,8 +32,8 @@ export const auth = betterAuth({
     },
   },
   session: {
-    expiresIn: 60 * 60 * 24 * 7,
-    updateAge: 60 * 60 * 24,
+    expiresIn: sessionLifetimeSeconds(process.env.USER_SESSION_HOURS),
+    disableSessionRefresh: true,
   },
   databaseHooks: {
     session: {

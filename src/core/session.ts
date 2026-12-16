@@ -7,12 +7,13 @@ import { db } from "@/db";
 import { user } from "@/db/schema";
 import type { Role } from "@/db/schema";
 import type { Actor } from "./permissions";
+import { isActiveSession } from "@/lib/user-session-policy";
 
 type Resolved = { actor: Actor | null; reason: "none" | "inactive" | "expired" };
 
 async function resolveActor(): Promise<Resolved> {
-  const s = await auth.api.getSession({ headers: await headers() });
-  if (!s) {
+  const s = await auth.api.getSession({ headers: await headers(), query: { disableCookieCache: true } });
+  if (!s || !isActiveSession(s.session.expiresAt)) {
     // Hay cookie de sesión pero ya no es válida: venció, se cerró o se restableció la clave.
     const stale = (await cookies()).getAll().some((c) => c.name.endsWith("session_token"));
     return { actor: null, reason: stale ? "expired" : "none" };
@@ -50,6 +51,6 @@ export async function requireReadyActor(): Promise<Actor> {
 
 /** Id de la sesión actual (para cerrar las demás sin cerrar esta). */
 export async function currentSessionId(): Promise<string | null> {
-  const s = await auth.api.getSession({ headers: await headers() });
-  return s?.session.id ?? null;
+  const s = await auth.api.getSession({ headers: await headers(), query: { disableCookieCache: true } });
+  return s && isActiveSession(s.session.expiresAt) ? s.session.id : null;
 }

@@ -203,6 +203,18 @@ npm run build
 
 Usa `npm run db:generate` para generar una migración tras cambiar el esquema. Para probar el flujo MCP con un cliente real en una **instancia de desarrollo desechable**, ejecuta `node --env-file=.env scripts/mcp-smoke.mjs http://localhost:3000`. Esta prueba crea y modifica datos: no la ejecutes contra producción.
 
+## Sesiones de usuarios
+
+Configura `USER_SESSION_HOURS` como un entero de 1 a 8760 en el entorno del servidor
+(o en el entorno de Compose/Dokploy). El valor predeterminado es 8. Un valor inválido
+impide iniciar la autenticación. No modifica los tokens de agentes/MCP.
+
+La vigencia es absoluta desde el inicio de sesión: no se renueva por actividad.
+Los cambios de configuración se aplican a sesiones nuevas después de reiniciar el
+servidor; las existentes conservan su fecha de vencimiento almacenada.
+En Perfil, cada usuario puede cerrar otras sesiones. El Super Admin dispone de
+la vista de sesiones activas de todos los usuarios, sin acceso a sus tokens.
+
 ## Licencia
 
 Calibre se distribuye bajo la [licencia MIT](LICENSE). Si aportas código o documentación, consulta también [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -54,6 +54,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD (clave fuerte en producción)}
       PGDATABASE: ${POSTGRES_DB:-kanban}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Define BETTER_AUTH_SECRET}
+      USER_SESSION_HOURS: ${USER_SESSION_HOURS:-8}
       # Solo el origen, SIN ruta (p. ej. https://prueba.regionsanmartin.gob.pe). La ruta va en BASE_PATH.
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Define BETTER_AUTH_URL (solo el origen, sin ruta, p. ej. https://calibre.midominio.com)}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}

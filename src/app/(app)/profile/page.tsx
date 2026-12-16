@@ -4,23 +4,18 @@ import { getProfile } from "@/core/users";
 import { DialRing, Gear, ROLE_LABEL, Screws } from "@/components/ui";
 import { PasswordForm } from "@/components/password-form";
 import { NameForm, RevokeSessions, ThemePicker } from "./profile-controls";
+import { SessionList } from "./session-list";
 
 export const metadata = { title: "Mi perfil · Calibre" };
 
-function device(ua: string | null) {
-  if (!ua) return "Dispositivo desconocido";
-  const browser = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : /node|undici/i.test(ua) ? "Script / API" : "Navegador";
-  const os = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Mac OS/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${browser} · ${os}` : browser;
-}
 const fmt = (d: Date | null) => (d ? d.toLocaleDateString("es", { day: "2-digit", month: "long", year: "numeric" }) : "—");
 
 export default async function ProfilePage() {
   const actor = await requireReadyActor();
   const sid = (await currentSessionId()) ?? "";
   const p = await getProfile(actor, sid);
+  const others = p.sessions.filter(s => !s.current).length;
   const initials = actor.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-  const others = p.sessions.filter((s) => !s.current).length;
   const totalOpen = p.stats.open + p.stats.done30;
 
   return (
@@ -95,27 +90,15 @@ export default async function ProfilePage() {
         </section>
 
         <section className="plate p-6">
-          <div className="mb-4 flex items-end justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="engraved">Sesiones</p>
               <h2 className="mt-1 text-lg font-medium">Dónde has entrado</h2>
             </div>
+            {actor.role === "SUPER_ADMIN" && <Link href="/sessions" className="text-xs text-lume hover:underline">Todas las sesiones →</Link>}
             <RevokeSessions count={others} />
           </div>
-          <ul className="divide-y divide-line-soft">
-            {p.sessions.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 py-2.5 text-sm">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${s.current ? "bg-lume" : "bg-line"}`} aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{device(s.userAgent)}</span>
-                  <span className="block text-xs text-ink-3" suppressHydrationWarning>
-                    {s.ipAddress || "IP desconocida"} · activa {s.updatedAt.toLocaleString("es", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
-                  </span>
-                </span>
-                {s.current && <span className="rounded-full border border-lume/50 px-2 py-0.5 text-[.65rem] text-lume">Esta sesión</span>}
-              </li>
-            ))}
-          </ul>
+          <SessionList sessions={p.sessions.map(s => ({ ...s, createdAt: s.createdAt.toISOString(), expiresAt: s.expiresAt.toISOString() }))} />
         </section>
 
         <section className="plate p-6">
