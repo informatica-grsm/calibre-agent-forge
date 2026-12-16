@@ -16,15 +16,17 @@ import {
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { sortActivitiesByColumnWait, type ColumnWaitSort } from "@/core/board-wait-sort";
-import { canChangePhase, canReorder, resolveTransition, type Actor } from "@/core/permissions";
+import { can, canChangePhase, canReorder, resolveTransition, type Actor } from "@/core/permissions";
 import type { Phase, Priority } from "@/db/schema";
-import { getTransitionContextAction, reorderActivityAction } from "@/app/actions";
+import { deleteActivityAction, getTransitionContextAction, reorderActivityAction } from "@/app/actions";
+import { Modal } from "@/components/modal";
 import { TransitionDialog, type PendingTransition } from "@/components/transition-dialog";
 import { usePauseLive } from "@/components/live";
 import { DialRing, Gear, PHASE_COLOR, PHASE_LABEL, PriorityJewel, RUN_KIND_BY, RUN_KIND_LABEL, type RunKindName } from "@/components/ui";
 import { ActivityDialog } from "./activity-dialog";
+import { CardActionMenu, type CardMenuAnchor } from "./card-action-menu";
 import { AddColumnButton, ColumnMenu } from "./column-controls";
 import { ListView } from "./list-view";
 import { Elapsed, useNow } from "@/components/elapsed";
@@ -119,6 +121,12 @@ export function Board({
   const [columnSort, setColumnSort] = useState<Record<string, ColumnWaitSort>>({});
   const searchRef = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
+  const [menu, setMenu] = useState<CardMenuAnchor | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, startDelete] = useTransition();
   const [pendingT, setPendingT] = useState<(PendingTransition & { snapshot: Items }) | null>(null);
   const router = useRouter();
   const dndId = useId();
@@ -375,6 +383,8 @@ export function Board({
                         projectKey={projectKey}
                         phase={c.phase}
                         draggable={canDrag(a)}
+                        hasActions={perms.editActivity || can.deleteActivity(actor)}
+                        onMenu={(anchor, x, y) => setMenu({ activityId: id, anchor, x, y })}
                         onOpen={() => openDetail(id)}
                       />
                     );
@@ -396,6 +406,29 @@ export function Board({
 
       {creating && (
         <ActivityDialog projectId={projectId} projectKey={projectKey} people={people} canEdit={perms.createActivity} onClose={() => setCreating(false)} />
+      )}
+      {menu && <CardActionMenu menu={menu} canEdit={perms.editActivity} canDelete={can.deleteActivity(actor)}
+        onClose={closeMenu}
+        onEdit={() => { menu.anchor.focus(); setEditingId(menu.activityId); setMenu(null); }}
+        onDelete={() => { menu.anchor.focus(); setDeletingId(menu.activityId); setDeleteError(""); setMenu(null); }} />}
+      {editingId && byId.has(editingId) && (
+        <ActivityDialog projectId={projectId} projectKey={projectKey} activity={byId.get(editingId)}
+          column={colById.get(byId.get(editingId)!.columnId)} people={people} canEdit
+          onClose={() => { setEditingId(null); router.refresh(); }} />
+      )}
+      {deletingId && byId.has(deletingId) && (
+        <Modal open title="Eliminar actividad" onClose={() => { if (!deleting) setDeletingId(null); }}>
+          <p className="text-sm text-ink-2">¿Eliminar <strong>{projectKey}-{byId.get(deletingId)!.number}</strong>? Esta acción es irreversible y elimina también sus subtareas.</p>
+          {deleteError && <p role="alert" className="mt-3 text-sm text-ruby">{deleteError}</p>}
+          <div className="mt-5 flex justify-end gap-2">
+            <button className="btn" disabled={deleting} onClick={() => setDeletingId(null)}>Cancelar</button>
+            <button className="btn btn-danger" disabled={deleting} onClick={() => startDelete(async () => {
+              const result = await deleteActivityAction(projectId, deletingId);
+              if (result?.error) setDeleteError(result.error);
+              else { setDeletingId(null); router.refresh(); }
+            })}>{deleting ? "Eliminando…" : "Eliminar"}</button>
+          </div>
+        </Modal>
       )}
 
       {pendingT && (
@@ -496,12 +529,16 @@ function Card({
   projectKey,
   phase,
   draggable,
+  hasActions,
+  onMenu,
   onOpen,
 }: {
   a: BoardActivity;
   projectKey: string;
   phase: Phase;
   draggable: boolean;
+  hasActions: boolean;
+  onMenu: (anchor: HTMLElement, x: number, y: number) => void;
   onOpen: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: a.id, disabled: !draggable });
@@ -509,24 +546,41 @@ function Card({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={isDragging ? "opacity-30" : ""}
+      className={`group/card relative ${isDragging ? "opacity-30" : ""}`}
       {...attributes}
       {...listeners}
       aria-roledescription={draggable ? "actividad arrastrable" : "actividad"}
       aria-label={`${projectKey}-${a.number}: ${a.title}`}
+      onContextMenu={(e) => {
+        if (!hasActions) return;
+        e.preventDefault();
+        onMenu(e.currentTarget, e.clientX, e.clientY);
+      }}
       onKeyDown={(e) => {
+        if (hasActions && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          onMenu(e.currentTarget, rect.left + 12, rect.top + 24);
+          return;
+        }
         if (e.key === "Enter") onOpen();
         listeners?.onKeyDown?.(e);
       }}
     >
       <button type="button" onClick={onOpen} tabIndex={-1} className={`block w-full text-left ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}>
-        <CardBody a={a} projectKey={projectKey} phase={phase} />
+        <CardBody a={a} projectKey={projectKey} phase={phase} hasActions={hasActions} />
       </button>
+      {hasActions && <button type="button" aria-label={`Acciones de ${projectKey}-${a.number}`} aria-haspopup="menu"
+        className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-lg border border-line bg-plate-2 text-ink-2 opacity-100 transition-opacity hover:border-lume hover:text-lume [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 focus-visible:opacity-100 group-focus-within/card:opacity-100"
+        onPointerDown={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+        onClick={e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); onMenu(e.currentTarget, r.right - 192, r.bottom + 4); }}>
+        <span aria-hidden className="font-mono text-lg leading-none">···</span>
+      </button>}
     </li>
   );
 }
 
-function CardBody({ a, projectKey, phase, lifted = false }: { a: BoardActivity; projectKey: string; phase: Phase; lifted?: boolean }) {
+function CardBody({ a, projectKey, phase, lifted = false, hasActions = false }: { a: BoardActivity; projectKey: string; phase: Phase; lifted?: boolean; hasActions?: boolean }) {
   const overdue = a.dueAt && phase !== "FIN" && new Date(a.dueAt) < new Date();
   return (
     <article
@@ -534,7 +588,7 @@ function CardBody({ a, projectKey, phase, lifted = false }: { a: BoardActivity; 
       style={{ borderRadius: 12 }}
     >
       <span className="absolute inset-y-3 left-0 w-[3px] rounded-r" style={{ background: PHASE_COLOR[phase] }} aria-hidden />
-      <div className="mb-1.5 flex items-center gap-2">
+      <div className={`mb-1.5 flex items-center gap-2 ${hasActions ? "pr-8" : ""}`}>
         <PriorityJewel priority={a.priority} />
         <span className="font-mono text-[.7rem] tracking-wider text-ink-3">
           {projectKey}-{a.number}
