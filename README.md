@@ -1,175 +1,208 @@
-# Calibre · Kanban para agentes de IA
+# Calibre
 
-Tablero Kanban para equipos humanos y agentes de IA. Plan completo en [PLAN.md](PLAN.md).
+**El tablero Kanban donde personas y agentes de IA trabajan sobre las mismas actividades.**
 
-**Estado: fases 1 a 5 completas.**
-- Fase 1: login, roles, proyectos y actividades con varios asignados, columnas personalizables por fase, tablero con arrastrar y soltar, modo claro y oscuro.
-- Fase 2: máquina de estados (tomar → revisión → aprobar / devolver / reabrir), agentes de IA, ejecuciones con modelo, tokens y coste, evidencias (imagen, archivo, log, enlace, PR, tests, texto), comentarios e historial completo por actividad.
-- Fase 3: tiempo real (un trigger de PostgreSQL publica cada evento con LISTEN/NOTIFY y el navegador lo recibe por SSE en `/api/events`, filtrado por permisos), indicador "EN VIVO", avisos de cambios hechos por otros, panel de inicio por rol (cola de revisión con tiempo de espera, quién trabaja ahora, devueltas, vencidas, atascadas, actividad reciente) y agentes trabajando en vivo.
+Organiza proyectos, asigna tareas y sigue el trabajo en tiempo real. Los agentes se conectan por MCP, registran lo que hicieron y adjuntan evidencia; el equipo puede verificar el resultado antes de darlo por terminado. Puedes alojar Calibre en tu propia infraestructura. El código se distribuye bajo la [licencia MIT](LICENSE).
 
-- Fase 4: servidor MCP en `/api/mcp` para que los agentes trabajen el tablero (ver abajo).
-- Fase 5: **Reportes** (`/reports`) con filtros por fechas, proyecto, agente y persona: terminadas, WIP, lead time, cycle time, espera de revisión, tasa de rechazo, cumplimiento de fechas, coste y tokens; gráfico diario, tiempo por fase, tablas por agente, persona y proyecto, motivos de devolución y detalle. Descargas **CSV** (separado por «;», para Excel en español), **Excel** (una hoja por sección) y **PDF** (resumen, gráfico y tablas). El trabajador solo ve sus actividades. Zona horaria de los días: `REPORT_TZ`.
-- Fase 6: **Paleta de comandos** (`Ctrl/⌘ + K`) para buscar actividades (`WEB-12` o texto), proyectos y páginas, con la lista de atajos. En el tablero: **filtros de texto** combinables (`fase:revision p:p0 agent:codex @ana is:mine|running|returned|overdue` y texto libre), **vista de lista** ordenable (`L`), atajos `/` (buscar) y `N` (nueva actividad). El volante de la tarjeta gira solo mientras el agente envía latidos y se detiene en ámbar si lleva más de 10 min sin latido. Referencia copiable y JSON de cada evento en el historial. Esqueletos de carga, cabecera adaptada a móvil y colores de texto con contraste AA en ambos modos.
-- Mejoras: **Proyectos** con resumen global, buscador, filtros (donde participo, agentes trabajando, en revisión, con alertas, vacíos), orden, tarjetas con avance por fase, pulso de 14 días, personas y señales; paginación solo a partir de 12 resultados. **Actividad reciente** del panel con búsqueda, filtros y «Cargar más» por cursor. **Navegación móvil** tipo dock con hoja «Más». **Perfil** (`/profile`): nombre, tema, cambio de clave, sesiones abiertas y agentes propios. **Claves**: toda cuenta nueva o restablecida entra con clave temporal y debe cambiarla (hasta entonces la app y la API la bloquean); el Super Admin restablece claves desde Usuarios y la temporal se muestra una sola vez.
+[Instalación](#instalación) · [Primeros pasos](#primeros-pasos) · [Conectar agentes](#conectar-agentes-por-mcp) · [Producción](#despliegue-en-producción) · [Contribuir](#contribuir)
 
-> Detrás de un proxy (Traefik en Dokploy) la conexión SSE se mantiene con un latido cada 25 s; no necesita configuración extra.
+## Qué puedes hacer con Calibre
 
-### Flujo de una actividad
-| Transición | Quién | Requisito |
-|---|---|---|
-| Inicio → Proceso (tomar) | asignado o Admin | elegir agente (o trabajo humano) |
-| Proceso → Inicio (liberar) | asignado o Admin | motivo opcional |
-| Proceso → Revisión (enviar) | asignado o Admin | ≥1 evidencia de la ejecución + resumen |
-| Revisión → Fin (aprobar) | Admin | nota opcional |
-| Revisión → Proceso (devolver) | Admin | motivo obligatorio |
-| Fin → Inicio/Proceso (reabrir) | Admin | motivo obligatorio |
+| Área | Funcionalidades |
+| --- | --- |
+| **Proyectos y tablero** | Proyectos con miembros, columnas configurables por fase y límites de trabajo en curso (WIP). Actividades con referencias como `WEB-12`, varios responsables, subtareas, prioridad y fecha límite. Tablero con arrastrar y soltar, vista de lista y filtros combinables. |
+| **Revisión y trazabilidad** | Envío a revisión con evidencia y resumen; aprobación, devolución con motivo y reapertura según permisos. Cada actividad reúne comentarios, ejecuciones e historial. La eliminación es irreversible y queda auditada, incluidas las subtareas. |
+| **Evidencias y ejecuciones** | Adjunta capturas, archivos, enlaces, PR, resultados de pruebas, logs y texto. La galería y el visor permiten consultar imágenes, PDF, vídeo compatible y texto sin salir del detalle. Las ejecuciones pueden registrar modelo, tokens y coste. |
+| **Supervisión en tiempo real** | Consulta quién trabaja, en qué actividad y desde cuándo, incluso en sesiones de revisión o QA fuera de **Proceso**. El panel muestra la cola de revisión, tareas devueltas, vencidas o atascadas y actividad reciente. Los avisos pueden llevarte al detalle de la tarjeta. |
+| **Reportes** | Filtra por fechas, proyecto, agente o persona. Consulta entregas, WIP, tiempos de entrega y de ciclo, espera de revisión, devoluciones, cumplimiento de plazos, tokens y coste. Exporta en **CSV, Excel o PDF**. Los datos visibles dependen de tu rol. |
+| **Navegación y acceso** | Paleta de comandos, navegación móvil, temas claro y oscuro, widget **¿Dónde estoy?**, versión en el pie y perfil con gestión de contraseña, sesiones y agentes propios. Los manuales de la aplicación explican los roles y la conexión por MCP. |
 
-Las evidencias se guardan en disco (`UPLOAD_DIR`, volumen `uploads` en Docker). SVG y HTML no se aceptan por seguridad.
+### Mejoras recientes
 
-## Stack
-Next.js 16 · TypeScript · Drizzle ORM · PostgreSQL · Better Auth · dnd-kit · Tailwind CSS v4 · Docker.
+- **Espera por columna:** cada tarjeta indica cuánto tiempo lleva en su columna actual. Ordena por las más antiguas, por las más recientes o conserva el orden manual. La espera se mide desde el ingreso a esa columna, no desde la creación de la actividad.
+- **Menos interrupciones al revisar:** el detalle se cierra al aprobar con éxito desde el tablero, y el editor de comentarios queda accesible al desplazarte por la conversación.
+- **Más visibilidad del trabajo:** panel de Supervisión, señales de actividad en el tablero, avisos enlazados al detalle y rediseño de la galería y del visor de evidencias.
+- **Más tareas desde MCP:** sesiones de revisión o QA sin mover la tarjeta, movimiento entre columnas de la misma fase, gestión de fechas límite y operaciones de administración según el rol.
 
-## Desarrollo local (sin Docker)
+## Instalación
 
-```powershell
-npm install
-copy .env.example .env      # ajusta los valores
-npm run db:local            # PostgreSQL embebido (déjalo corriendo en otra terminal)
+**La forma más rápida de probar Calibre es con Docker y Docker Compose.** Si quieres editar el código y ver los cambios al instante, usa el entorno de desarrollo local.
+
+### Probar con Docker
+
+1. Clona el repositorio y entra en la carpeta:
+
+   ```bash
+   git clone https://github.com/informatica-grsm/calibre-agent-forge.git
+   cd calibre-agent-forge
+   ```
+
+2. Crea `.env` a partir de [`.env.example`](.env.example): usa `cp .env.example .env` en Bash o `Copy-Item .env.example .env` en PowerShell. Reemplaza `BETTER_AUTH_SECRET`, `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` antes de arrancar. Si tienes Node.js, puedes generar el secreto con:
+
+   ```bash
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+   ```
+
+3. Inicia la aplicación:
+
+   ```bash
+   docker compose up --build -d
+   docker compose logs -f app
+   ```
+
+4. Abre [http://localhost:3000](http://localhost:3000). El contenedor aplica las migraciones y crea el primer Super Admin si la base de datos no tiene usuarios. Entra con el correo y la contraseña temporal de `SEED_ADMIN_*` y cambia la contraseña.
+
+`docker compose down` detiene la instalación sin eliminar los volúmenes. **No añadas `-v`** si quieres conservar la base de datos y las evidencias. Si el puerto 3000 está ocupado, ajusta tanto `APP_PORT` como `BETTER_AUTH_URL` (por ejemplo, `3001` y `http://localhost:3001`).
+
+### Desarrollo local sin Docker
+
+Usa **Node.js 24 y npm**, la versión de Node utilizada por la imagen del proyecto. Después de clonar el repositorio y preparar `.env` como en el paso 2:
+
+```bash
+npm ci
+npm run db:local
+```
+
+Deja abierta esa terminal. El PostgreSQL embebido escucha en el puerto 5432 y guarda sus datos en `.pgdata/`. Desde otra terminal, en la raíz del repositorio:
+
+```bash
 npm run db:migrate
-npm run db:seed             # crea el primer Super Admin desde SEED_ADMIN_*
+npm run db:seed
 npm run dev
 ```
 
-Con Docker puedes usar en su lugar `docker compose up db` para la base de datos.
+Abre [http://localhost:3000](http://localhost:3000). Si ya tienes PostgreSQL, puedes omitir `db:local` y apuntar `DATABASE_URL` a una base de desarrollo. Si cambias el puerto de la base embebida mediante `PGPORT`, actualiza también `DATABASE_URL`.
 
-## Prueba y producción (Docker / Dokploy)
+## Primeros pasos
 
-Hay dos archivos de compose:
+1. **Prepara el equipo.** El Super Admin crea las cuentas desde **Usuarios**. Cada persona debe cambiar su contraseña temporal antes de usar la aplicación o la API.
+2. **Crea un proyecto.** Desde **Proyectos**, define una clave como `WEB`, añade miembros y configura las columnas que necesita el equipo. Puedes tener, por ejemplo, **Revisión** y **QA** dentro de una misma fase.
+3. **Crea una actividad.** Define el resultado esperado y asigna a quien corresponda. Añade prioridad, fecha límite o subtareas si el trabajo lo requiere. Comparte la referencia corta para localizarla rápido.
+4. **Toma la actividad.** Trabaja como persona o con un agente. Para entregar, adjunta al menos una evidencia de la ejecución y explica qué se hizo y qué queda pendiente.
+5. **Revisa el resultado.** Consulta el detalle y la evidencia. Un Admin o Super Admin puede aprobar; QA también puede devolver con un motivo, sin aprobar ni eliminar la actividad.
 
-| Archivo | Para qué | Dónde quedan los datos |
-|---|---|---|
-| `docker-compose.yml` | Pruebas / test | Volúmenes de Docker (se pierden si borras los volúmenes) |
-| `docker-compose.prod.yml` | **Solo producción** | Carpetas del servidor, fuera de los contenedores, más respaldos automáticos |
+**Flujo habitual:** Inicio → Proceso → Revisión → Terminado. Una devolución regresa la actividad a **Proceso**; una liberación la devuelve a **Inicio**. Una actividad terminada se puede reabrir con motivo y permisos.
 
-### Producción: datos fuera del contenedor
+| Rol | Responsabilidad principal |
+| --- | --- |
+| **Super Admin** | Administra cuentas, roles y contraseñas, además de operar proyectos y revisar entregas. |
+| **Admin** | Configura proyectos y tableros, gestiona actividades y aprueba o devuelve entregas. |
+| **QA** | Prueba y devuelve entregas con motivo. Puede crear y editar actividades, pero no aprobarlas ni eliminarlas. |
+| **Worker** | Trabaja en sus actividades asignadas, comenta, adjunta evidencias y las envía a revisión. |
+| **Viewer** | Consulta información sin cambiar el flujo de las actividades. |
 
-Con `DATA_ROOT=/opt/GORESAMSUITE/calibre` (valor por defecto):
-
-```
-/opt/GORESAMSUITE/calibre/db          → PostgreSQL
-/opt/GORESAMSUITE/calibre/archivos    → evidencias subidas
-/opt/GORESAMSUITE/calibre/respaldos   → copias automáticas (db/*.dump y archivos/*.tar.gz)
-```
-
-Si borras o recreas los contenedores, los datos siguen en esas carpetas. Para otra app de la suite cambia solo el nombre final (`/opt/GORESAMSUITE/OTRA/…`).
-
-**Pasos en Dokploy**
-
-1. Sube el repositorio a tu Git (GitHub, GitLab, Gitea…).
-2. En el servidor, crea las carpetas (Docker también las crea si no existen, pero así quedan claras):
-   ```bash
-   sudo mkdir -p /opt/GORESAMSUITE/calibre/{db,archivos,respaldos}
-   ```
-3. En Dokploy: **Create Service → Compose**, conecta el repositorio y la rama, y pon **Compose Path** `./docker-compose.prod.yml`.
-4. En **Environment** pega `.env.production.example` con tus valores. Obligatorios:
-   - `POSTGRES_PASSWORD`: clave larga y única.
-   - `BETTER_AUTH_SECRET`: genera uno con `openssl rand -base64 32`.
-   - `BETTER_AUTH_URL`: la URL pública exacta, con `https://` (p. ej. `https://calibre.tudominio.com`). Si no coincide con el dominio, el login falla.
-   - `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD`: el primer Super Admin (solo se usa si la base está vacía; deberá cambiar la clave al entrar).
-5. En **Domains** añade tu dominio apuntando al servicio **app**, puerto **3000**, con HTTPS. El compose no publica puertos en el host, así no choca con otras apps de la suite.
-6. **Deploy**. Al arrancar, `perms` ajusta los permisos de `archivos`, la app aplica las migraciones y crea el Super Admin. Healthcheck: `/api/health`.
-7. Entra con el Super Admin, cambia su clave y crea los usuarios.
-
-El Compose de producción conecta `app` a `db:5432` por su red interna y
-pasa las credenciales de PostgreSQL por separado. No configures `DATABASE_URL`
-en Dokploy ni copies el `.env.example` de desarrollo: ese archivo apunta a
-`localhost`. Si la migración todavía intenta conectar a `localhost`, revisa
-en **Preview Compose** que `app.environment.PGHOST` sea `db` y que el
-contenedor en ejecución pertenezca al último despliegue.
-
-**Tras cada push**: vuelve a desplegar (o activa el auto-deploy). Las migraciones nuevas se aplican solas al arrancar; los datos en `/opt/GORESAMSUITE/calibre` no se tocan.
-
-**Respaldos**
-
-- El servicio `backup` hace un `pg_dump` y un `tar.gz` de los archivos cada `BACKUP_INTERVAL_HOURS` (24 h) y borra solo sus propias copias más antiguas que `BACKUP_KEEP_DAYS` (14 días).
-- Respaldo inmediato:
-  ```bash
-  docker compose -f docker-compose.prod.yml exec backup sh /deploy/backup.sh once
-  ```
-- Copia `/opt/GORESAMSUITE/calibre/respaldos` también **fuera del servidor** (otro disco, S3, rsync): si se pierde el servidor, se pierden las copias locales.
-
-**Restaurar**
-
-```bash
-# Base de datos (reemplaza el contenido actual)
-docker compose -f docker-compose.prod.yml exec -T db \
-  pg_restore -U kanban -d kanban --clean --if-exists < /opt/GORESAMSUITE/calibre/respaldos/db/calibre-AAAAMMDD-HHMMSS.dump
-# Archivos de evidencia
-sudo tar -xzf /opt/GORESAMSUITE/calibre/respaldos/archivos/archivos-AAAAMMDD-HHMMSS.tar.gz -C /opt/GORESAMSUITE/calibre/archivos
-```
-
-### Pruebas
-
-```powershell
-docker compose up --build
-```
-
-## Manuales dentro de la app
-
-En el menú **Manual** (`/guide`) hay dos manuales con progreso guardado en el navegador:
-
-- **Roles y permisos** (`/guide/roles`): personalizado según tu rol, con explorador y matriz de permisos, flujo de fases, primeros pasos, atajos y glosario.
-- **Conecta tu agente por MCP** (`/guide/mcp`): registrar agente, generar token, configuración para Claude Code, Codex, OpenCode, Cursor y otros (con la URL real del servidor), ciclo de trabajo, las 15 herramientas, instrucciones para `CLAUDE.md`/`AGENTS.md`, errores y seguridad.
-
-## Scripts
-| Script | Qué hace |
-|---|---|
-| `npm run db:generate` | Genera una migración tras cambiar `src/db/schema.ts` |
-| `npm run db:migrate` | Aplica las migraciones |
-| `npm run db:seed` | Crea el primer Super Admin |
-| `npm run typecheck` | Verificación de tipos |
-
-## Estructura
-```
-src/core/      lógica de negocio y permisos (la usarán también el MCP y la API)
-src/db/        esquema Drizzle
-src/app/       páginas, server actions y rutas API
-src/components sistema de diseño "skeleton"
-drizzle/       migraciones SQL
-```
+En **Manual → Roles y permisos** (`/guide/roles`) puedes consultar la matriz completa. En el tablero, `Ctrl/⌘ + K` abre la paleta global, `/` enfoca la búsqueda, `L` alterna la vista y `N` crea una actividad si tienes permiso. Prueba un filtro como `fase:revision p:p0 is:overdue` para encontrar actividades críticas y vencidas en revisión.
 
 ## Conectar agentes por MCP
 
-1. En **Agentes**, registra el agente (Codex, Claude, OpenCode…) con su responsable humano.
-2. Pulsa **Tokens MCP → + Nuevo token**: elige permisos (leer, trabajar, comentar), proyectos y caducidad. El token (`kbn_…`) se muestra **una sola vez**, junto con la configuración lista para copiar.
-3. Conecta el cliente (mismo endpoint en local y en producción):
+El mismo tablero está disponible en **`/api/mcp`** mediante MCP sobre HTTP. Cada agente actúa en nombre de su responsable humano: el rol y los permisos del token determinan qué puede hacer.
+
+1. Ve a **Agentes**, registra tu agente y asígnale un responsable.
+2. En **Tokens MCP → Nuevo token**, selecciona los permisos (leer, trabajar y comentar), los proyectos y la caducidad que necesites. El token se muestra una sola vez. Guárdalo fuera del repositorio.
+3. Copia la URL desde **Manual → Conecta tu agente por MCP** (`/guide/mcp`). En local es `http://localhost:3000/api/mcp`; si publicas Calibre bajo una subruta, inclúyela antes de `/api/mcp`.
+4. Configura el cliente y pídele que ejecute `whoami` de Calibre. Verifica que devuelve el agente y los proyectos esperados.
+
+### Codex CLI y Desktop
+
+Con **Python 3.11 o posterior**, cierra Codex, descarga el [instalador](public/calibre-codex-setup.py) desde el manual o el repositorio y ejecútalo desde su carpeta. Sustituye la URL por la de tu instalación:
 
 ```powershell
-claude mcp add --transport http kanban https://tu-dominio/api/mcp --header "Authorization: Bearer kbn_..."
+# Windows (PowerShell)
+py -3 .\calibre-codex-setup.py --url 'https://calibre.example.com/api/mcp'
 ```
+
+```bash
+# macOS
+python3 ./calibre-codex-setup.py --url 'https://calibre.example.com/api/mcp'
+```
+
+Pega el token cuando lo pida el instalador y vuelve a abrir Codex. El instalador guarda el token en texto plano en la configuración local y no sobrescribe una entrada manual existente. Si prefieres que el token no quede en ese archivo, usa la configuración manual con variable de entorno:
 
 ```toml
-# Codex: ~/.codex/config.toml  (define la variable de entorno KANBAN_TOKEN)
-[mcp_servers.kanban]
-url = "https://tu-dominio/api/mcp"
-bearer_token_env_var = "KANBAN_TOKEN"
+# ~/.codex/config.toml
+[mcp_servers.calibre]
+url = "https://calibre.example.com/api/mcp"
+bearer_token_env_var = "CALIBRE_TOKEN"
 ```
 
-Otros clientes (OpenCode, MiniMax, Hermes): servidor HTTP con la URL y la cabecera `Authorization`. Si solo aceptan stdio, usa `npx mcp-remote https://tu-dominio/api/mcp --header "Authorization: Bearer kbn_..."`.
+La variable debe estar disponible para el proceso que inicia Codex. Para Claude Code, OpenCode, Cursor y otros clientes, el manual ofrece ejemplos con la URL de tu instancia. Si el cliente pide una cabecera HTTP directamente, usa `Authorization: Bearer <token>`. Fuera de tu máquina, usa HTTPS.
 
-**Herramientas:** `whoami`, `list_projects`, `list_activities`, `get_next_activity`, `get_activity`, `claim_activity`, `heartbeat`, `start_session` y `end_session` (declarar que revisas o pruebas en cualquier columna de Inicio o Revisión; no mueve la actividad), `add_comment`, `upload_evidence`, `submit_for_review`, `release_activity`, `review_activity` (aprobar: solo Admin; devolver: Admin o QA), `create_subtask` (con `due_at` opcional), `list_columns` y `move_activity` (mover entre columnas de la misma fase, p. ej. Revisión → QA; asignados, Admin o QA), `set_due_date` (asignados, Admin o QA), `create_activity` (Admin o QA, con `due_at` y `assignee_emails`), `update_activity` (Admin o QA), `list_users` (Admin o QA: nombre, correo y rol), `create_project` (solo Admin o Super Admin), `get_report`.
-**Recursos:** `activity://WEB-12`, `project://WEB/board`. **Prompt:** `work_on_next_task` (flujo completo).
+### Flujo de trabajo del agente
 
-Reglas para los agentes:
-- El agente actúa **en nombre de su responsable** y nunca tiene más permisos que él (más las restricciones del token).
-- `claim_activity` es atómica: si dos agentes compiten, uno gana y el otro recibe `ALREADY_CLAIMED`.
-- La reserva dura `LEASE_MINUTES` (30): sin `heartbeat`, una actividad en Proceso vuelve sola a Inicio con un comentario; una sesión de revisión/QA solo se cierra, sin mover la tarjeta.
-- Las acciones aceptan `idempotency_key`: un reintento no duplica evidencias ni transiciones.
-- Los errores traen `next_step` (p. ej. `EVIDENCE_REQUIRED` → `upload_evidence`).
-- Límite de `MCP_RATE_PER_MIN` peticiones por minuto y token. Revocar un token corta el acceso al instante.
+| Etapa | Herramientas MCP |
+| --- | --- |
+| **Identificar y elegir** | `whoami` → `get_next_activity` → `claim_activity` indicando el modelo → `get_activity` para leer los criterios. |
+| **Trabajar y entregar** | `heartbeat` para renovar la reserva, `add_comment` para documentar avances o bloqueos, `upload_evidence` y `submit_for_review` para entregar; `release_activity` si no puede continuar. |
+| **Revisar o probar** | `start_session` con tipo `review` o `qa`, `heartbeat` y `end_session`. No cambia la fase de la tarjeta. `review_activity` aprueba o devuelve según el rol. |
+| **Consultar y administrar** | `list_projects`, `list_activities`, `list_columns`, `list_users`, `get_report`, `create_project`, `create_activity`, `update_activity`, `create_subtask`, `move_activity`, `set_due_date` y `delete_activity`, según permisos. |
 
-Prueba completa con un cliente MCP real (crea datos de prueba en el proyecto WEB):
+El servidor publica el prompt `work_on_next_task` y recursos como `activity://WEB-12` y `project://WEB/board`. La reserva predeterminada dura **30 minutos** sin latidos: al vencer, una actividad tomada vuelve a Inicio; una sesión de revisión o QA se cierra sin moverla. Envía un latido aproximadamente cada 10 minutos. Si hay un error con `next_step`, sigue la indicación. En un reintento, reutiliza la misma `idempotency_key` cuando la operación la admita.
 
-```powershell
-node --env-file=.env scripts/mcp-smoke.mjs http://localhost:3000
+## Despliegue en producción
+
+Usa [`docker-compose.prod.yml`](docker-compose.prod.yml) y [`.env.production.example`](.env.production.example). Este Compose usa PostgreSQL en la red interna, persiste los archivos en el servidor e incluye respaldos. A diferencia del Compose local, **no publica puertos del servicio `app` en el host**.
+
+### Configurar Dokploy o un proxy HTTPS
+
+1. En Dokploy crea un servicio **Compose**, selecciona el repositorio y configura `./docker-compose.prod.yml` como **Compose Path**. En otro entorno, usa ese mismo archivo y un proxy que alcance al servicio `app` en el puerto 3000.
+2. Define las variables del ejemplo de producción en el entorno del servicio. Sustituye todos los valores de ejemplo, especialmente la clave de PostgreSQL, el secreto de autenticación y las credenciales temporales del Super Admin.
+3. Configura el dominio con HTTPS y envíalo al servicio `app:3000`. Si usas una subruta, configura el mismo prefijo en el proxy y **conserva ese prefijo** al reenviar peticiones, incluidas las de autenticación, MCP y eventos en tiempo real.
+4. Despliega. La aplicación aplica las migraciones y, si corresponde, crea el Super Admin. Comprueba `/api/health` bajo el prefijo configurado y verifica que puedes iniciar sesión.
+
+| Variable | Uso |
+| --- | --- |
+| `BETTER_AUTH_URL` | Solo el origen público, por ejemplo `https://calibre.example.com`. **No** añadas la subruta. |
+| `BASE_PATH` | Prefijo web definido durante la compilación. En producción, el valor predeterminado es `/frontend/calibre-forge`. Usa `BASE_PATH=` para servir en la raíz. Si lo cambias, reconstruye la imagen. |
+| `POSTGRES_PASSWORD` | Contraseña de PostgreSQL. El Compose usa `PGHOST=db` y credenciales separadas; no copies la `DATABASE_URL` local a producción. |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Credenciales iniciales. Solo se usan cuando no hay usuarios; cambiar estas variables no restablece una cuenta existente. |
+| `DATA_ROOT` | Carpeta persistente del servidor. Define una ubicación propia; allí se crean `db/`, `archivos/` y `respaldos/`. |
+| `REPORT_TZ`, `STUCK_HOURS` | Zona horaria de los reportes y umbral para marcar trabajo como atascado. |
+| `LEASE_MINUTES`, `MCP_RATE_PER_MIN` | Duración de las reservas y límite de peticiones por minuto y token. |
+| `MAX_UPLOAD_MB`, `MCP_MAX_FILE_MB` | Límites de tamaño para la subida de archivos y el envío de archivos en base64 por MCP. |
+
+Con `BASE_PATH=/calibre`, por ejemplo, la aplicación queda en `https://calibre.example.com/calibre` y el endpoint MCP en `https://calibre.example.com/calibre/api/mcp`; `BETTER_AUTH_URL` sigue siendo `https://calibre.example.com`.
+
+### Datos y respaldos
+
+El servicio `backup` genera un volcado de PostgreSQL y un archivo comprimido de evidencias. Por defecto, respalda cada **24 horas** y conserva sus copias durante **14 días**. Ajusta esos valores con `BACKUP_INTERVAL_HOURS` y `BACKUP_KEEP_DAYS`. Para iniciar un respaldo inmediato, ejecuta desde el entorno donde administras el Compose:
+
+```bash
+docker compose -f docker-compose.prod.yml exec backup sh /deploy/backup.sh once
 ```
+
+Conserva copias fuera del servidor y prueba la restauración en una instancia aislada: restaura el volcado en PostgreSQL y descomprime las evidencias en la carpeta de archivos correspondiente al mismo respaldo. Verifica que los adjuntos se puedan abrir antes de usar esa copia en producción.
+
+### Si algo no funciona
+
+| Síntoma | Qué comprobar |
+| --- | --- |
+| La app no inicia | Consulta `docker compose logs app db` en local. En producción confirma que la aplicación usa `PGHOST=db` y que PostgreSQL está saludable. |
+| El inicio de sesión falla detrás del proxy | Comprueba el origen exacto en `BETTER_AUTH_URL`, el prefijo compilado en `BASE_PATH` y que el proxy no lo quite. |
+| El agente no aparece o no puede actuar | Comprueba la URL completa, reinicia el cliente y ejecuta `whoami`. Revisa revocación, caducidad, permisos y proyectos del token. |
+| Una evidencia no sube | Revisa el límite de tamaño, el formato y los permisos de la carpeta de archivos. Por seguridad, HTML y SVG no se admiten como adjuntos. |
+
+## Contribuir
+
+Consulta la [guía de contribución](CONTRIBUTING.md) para reportar errores, proponer cambios y abrir un pull request.
+
+Calibre utiliza **Next.js, TypeScript, PostgreSQL, Drizzle ORM, Better Auth, Tailwind CSS y dnd-kit**. La interfaz recibe eventos del servidor (SSE), alimentados por PostgreSQL, para actualizar el tablero y las notificaciones.
+
+| Ruta | Contenido |
+| --- | --- |
+| [`src/app/`](src/app) y [`src/components/`](src/components) | Interfaz, rutas web y componentes compartidos. |
+| [`src/core/`](src/core) | Reglas de negocio, permisos y flujo de actividades. |
+| [`src/db/`](src/db) y [`drizzle/`](drizzle) | Esquema de base de datos y migraciones. |
+| [`src/mcp/`](src/mcp) | Herramientas, recursos y prompt del servidor MCP. |
+| [`scripts/`](scripts) y [`deploy/`](deploy) | Desarrollo local, comprobaciones y respaldos. |
+
+```bash
+npm run typecheck
+npm run lint
+npm run build
+```
+
+Usa `npm run db:generate` para generar una migración tras cambiar el esquema. Para probar el flujo MCP con un cliente real en una **instancia de desarrollo desechable**, ejecuta `node --env-file=.env scripts/mcp-smoke.mjs http://localhost:3000`. Esta prueba crea y modifica datos: no la ejecutes contra producción.
+
+## Licencia
+
+Calibre se distribuye bajo la [licencia MIT](LICENSE). Si aportas código o documentación, consulta también [CONTRIBUTING.md](CONTRIBUTING.md).
