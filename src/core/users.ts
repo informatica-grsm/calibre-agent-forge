@@ -198,7 +198,7 @@ export async function getProfile(actor: Actor, currentSessionId: string) {
       .where(eq(agents.ownerUserId, actor.id))
       .orderBy(asc(agents.name)),
     db
-      .select({ id: session.id, userAgent: session.userAgent, ipAddress: session.ipAddress, createdAt: session.createdAt, updatedAt: session.updatedAt })
+      .select({ id: session.id, userAgent: session.userAgent, createdAt: session.createdAt, updatedAt: session.updatedAt, expiresAt: session.expiresAt })
       .from(session)
       .where(and(eq(session.userId, actor.id), gt(session.expiresAt, new Date())))
       .orderBy(desc(session.updatedAt)),
@@ -213,4 +213,22 @@ export async function getProfile(actor: Actor, currentSessionId: string) {
 
 export async function revokeOtherSessions(actor: Actor, currentSessionId: string) {
   await db.delete(session).where(and(eq(session.userId, actor.id), ne(session.id, currentSessionId)));
+}
+
+export async function revokeOwnSession(actor: Actor, currentSessionId: string, targetId: string) {
+  assert(!!currentSessionId && !!targetId && targetId !== currentSessionId, "No puedes cerrar esta sesión");
+  const deleted = await db.delete(session)
+    .where(and(eq(session.id, targetId), eq(session.userId, actor.id), ne(session.id, currentSessionId)))
+    .returning({ id: session.id });
+  assert(deleted.length > 0, "Sesión no encontrada");
+}
+
+export async function listActiveSessions(actor: Actor, userId?: string) {
+  assert(actor.role === "SUPER_ADMIN");
+  return db.select({
+    id: session.id, userId: user.id, name: user.name, email: user.email,
+    userAgent: session.userAgent, createdAt: session.createdAt, updatedAt: session.updatedAt, expiresAt: session.expiresAt,
+  }).from(session).innerJoin(user, eq(session.userId, user.id))
+    .where(and(gt(session.expiresAt, new Date()), userId ? eq(session.userId, userId) : undefined))
+    .orderBy(asc(user.name), desc(session.updatedAt));
 }

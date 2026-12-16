@@ -330,3 +330,10 @@ export async function revokeOtherSessionsAction(): Promise<ActionState> {
   if (!sid) redirect("/login");
   return run(() => users.revokeOtherSessions(actor, sid), "/profile");
 }
+
+export async function revokeOwnSessionAction(id: string): Promise<ActionState> {
+  const actor = await requireActor();
+  const sid = await currentSessionId();
+  if (!sid) redirect("/login");
+  return run(() => users.revokeOwnSession(actor, sid, z.string().min(1).max(200).parse(id)), "/profile");
+}
