@@ -29,18 +29,77 @@ Las evidencias se guardan en disco (`UPLOAD_DIR`, volumen `uploads` en Docker). 
 ## Stack
 Next.js 16 · TypeScript · Drizzle ORM · PostgreSQL · Better Auth · dnd-kit · Tailwind CSS v4 · Docker.
 
-## Desarrollo local (sin Docker)
+## Desarrollo local
 
-```powershell
-npm install
-copy .env.example .env      # ajusta los valores
-npm run db:local            # PostgreSQL embebido (déjalo corriendo en otra terminal)
+Instala Git y Node.js 22.13 o superior (con npm). Abre una terminal en la raíz del repositorio. Los pasos siguientes usan PostgreSQL embebido para desarrollo, sin Docker.
+
+### macOS
+
+En Terminal (zsh o bash):
+
+```bash
+npm ci
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Edita `.env` y coloca el valor generado en `BETTER_AUTH_SECRET`. Ajusta también `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` antes de crear el administrador.
+
+Inicia PostgreSQL y deja esta terminal abierta
+
+```bash
+npm run db:local
+```
+
+En otra terminal, desde la raíz del repositorio
+
+```bash
 npm run db:migrate
-npm run db:seed             # crea el primer Super Admin desde SEED_ADMIN_*
+npm run db:seed
 npm run dev
 ```
 
-Con Docker puedes usar en su lugar `docker compose up db` para la base de datos.
+### Windows
+
+En PowerShell, desde la raíz del repositorio:
+
+```powershell
+npm ci
+Copy-Item .env.example .env
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Edita `.env` y coloca el valor generado en `BETTER_AUTH_SECRET`. Ajusta también `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` antes de crear el administrador.
+
+Inicia PostgreSQL y deja esta ventana abierta
+
+```powershell
+npm run db:local
+```
+
+En otra ventana de PowerShell, desde la raíz del repositorio
+
+```powershell
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+Si PowerShell bloquea `npm.ps1`, usa `npm.cmd` en lugar de `npm` en los comandos anteriores. Ejecuta la terminal como usuario normal.
+
+### Abrir la aplicación
+
+En ambos sistemas, visita [http://localhost:3000](http://localhost:3000) e inicia sesión con el administrador configurado. Usa Ctrl+C para detener cada proceso. Los datos locales de PostgreSQL quedan en `.pgdata`.
+
+Si prefieres Docker Desktop para PostgreSQL, ejecuta este comando en lugar de `npm run db:local` en cualquiera de los dos sistemas
+
+```sh
+docker run --name calibre-db -e POSTGRES_USER=kanban -e POSTGRES_PASSWORD=kanban -e POSTGRES_DB=kanban -p 127.0.0.1:5432:5432 -v calibre-pgdata:/var/lib/postgresql postgres:18-alpine
+```
+
+Deja el contenedor corriendo y ejecuta las migraciones, el seed y el servidor como se indica arriba. Para volver a iniciar ese contenedor usa `docker start -a calibre-db`.
+
+Si la instalación de PostgreSQL embebido falla, revisa que npm permita los scripts de instalación de `@embedded-postgres` o usa la opción de Docker. En Windows, el binario embebido está disponible para x64.
 
 ## Prueba y producción (Docker / Dokploy)
 
@@ -64,6 +123,8 @@ Con `DATA_ROOT=/opt/GORESAMSUITE/calibre` (valor por defecto):
 Si borras o recreas los contenedores, los datos siguen en esas carpetas. Para otra app de la suite cambia solo el nombre final (`/opt/GORESAMSUITE/OTRA/…`).
 
 **Pasos en Dokploy**
+
+Los comandos de servidor de esta sección usan Linux (Bash).
 
 1. Sube el repositorio a tu Git (GitHub, GitLab, Gitea…).
 2. En el servidor, crea las carpetas (Docker también las crea si no existen, pero así quedan claras):
@@ -110,6 +171,14 @@ sudo tar -xzf /opt/GORESAMSUITE/calibre/respaldos/archivos/archivos-AAAAMMDD-HHM
 
 ### Pruebas
 
+En macOS (Terminal)
+
+```bash
+docker compose up --build
+```
+
+En Windows (PowerShell)
+
 ```powershell
 docker compose up --build
 ```
@@ -144,12 +213,14 @@ drizzle/       migraciones SQL
 2. Pulsa **Tokens MCP → + Nuevo token**: elige permisos (leer, trabajar, comentar), proyectos y caducidad. El token (`kbn_…`) se muestra **una sola vez**, junto con la configuración lista para copiar.
 3. Conecta el cliente (mismo endpoint en local y en producción):
 
-```powershell
+```sh
 claude mcp add --transport http kanban https://tu-dominio/api/mcp --header "Authorization: Bearer kbn_..."
 ```
 
 ```toml
-# Codex: ~/.codex/config.toml  (define la variable de entorno KANBAN_TOKEN)
+# Codex: configura KANBAN_TOKEN en tu entorno
+# macOS: ~/.codex/config.toml
+# Windows: %USERPROFILE%\.codex\config.toml
 [mcp_servers.kanban]
 url = "https://tu-dominio/api/mcp"
 bearer_token_env_var = "KANBAN_TOKEN"
@@ -169,6 +240,14 @@ Reglas para los agentes:
 - Límite de `MCP_RATE_PER_MIN` peticiones por minuto y token. Revocar un token corta el acceso al instante.
 
 Prueba completa con un cliente MCP real (crea datos de prueba en el proyecto WEB):
+
+En macOS (Terminal)
+
+```bash
+node --env-file=.env scripts/mcp-smoke.mjs http://localhost:3000
+```
+
+En Windows (PowerShell)
 
 ```powershell
 node --env-file=.env scripts/mcp-smoke.mjs http://localhost:3000
