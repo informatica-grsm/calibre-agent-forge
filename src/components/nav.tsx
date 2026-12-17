@@ -27,6 +27,12 @@ export function NavIcon({ href, className = "" }: { href: string; className?: st
         <circle cx="6.5" cy="9" r=".6" fill="currentColor" />
       </>
     ),
+    "/agenda": (
+      <>
+        <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" {...p} />
+        <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 14h2M14 14h2M8 17.5h2" {...p} />
+      </>
+    ),
     "/agents": (
       <>
         <circle cx="12" cy="12" r="3" {...p} />

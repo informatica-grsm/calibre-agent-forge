@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -11,6 +12,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -89,6 +91,41 @@ export const verification = pgTable("verification", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ───────────────────────── Agenda del personal ───────────────────────── */
+
+export const agendaEntries = pgTable("agenda_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  personId: text("person_id").notNull().references(() => user.id),
+  title: text("title").notNull(),
+  kind: text("kind").$type<"activity" | "meeting">().notNull(),
+  day: date("day", { mode: "string" }).notNull(),
+  time: time("time", { precision: 0 }).notNull(),
+  notes: text("notes").notNull().default(""),
+  agreements: text("agreements").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check("agenda_entry_kind", sql`${t.kind} in ('activity', 'meeting')`),
+  index("agenda_entries_day_time_idx").on(t.day, t.time),
+  index("agenda_entries_person_day_idx").on(t.personId, t.day),
+]);
+
+export const agendaAttachments = pgTable("agenda_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entryId: uuid("entry_id").notNull().references(() => agendaEntries.id),
+  name: text("name").notNull(),
+  storageKey: text("storage_key").notNull(),
+  size: integer("size").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("agenda_attachments_entry_idx").on(t.entryId)]);
+
+export const agendaDispatches = pgTable("agenda_dispatches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entryId: uuid("entry_id").notNull().references(() => agendaEntries.id),
+  document: text("document").notNull(),
+  recipient: text("recipient").notNull(),
+  sentOn: date("sent_on", { mode: "string" }).notNull(),
+}, (t) => [index("agenda_dispatches_entry_idx").on(t.entryId)]);
 
 /* ───────────────────────── Dominio ───────────────────────── */
 
