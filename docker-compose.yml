@@ -1,20 +1,46 @@
 # Uso local:      docker compose up --build
 # En Dokploy:     crea un servicio "Compose" apuntando a este repo y define las
 #                 variables de entorno (ver .env.example) en el panel.
+x-app-image: &app-image
+  build: .
+  image: calibre-app:local
+
+x-db-connection: &db-connection
+  PGHOST: db
+  PGPORT: "5432"
+  PGUSER: ${POSTGRES_USER:-kanban}
+  PGPASSWORD: ${POSTGRES_PASSWORD:-kanban}
+  PGDATABASE: ${POSTGRES_DB:-kanban}
+
 services:
-  app:
-    build: .
-    restart: unless-stopped
+  migrate:
+    <<: *app-image
+    restart: "no"
+    command: ["sh", "-c", "node scripts/migrate.mjs && exec node scripts/seed.mjs"]
+    healthcheck:
+      disable: true
     depends_on:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-kanban}:${POSTGRES_PASSWORD:-kanban}@db:5432/${POSTGRES_DB:-kanban}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Define BETTER_AUTH_SECRET}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      <<: *db-connection
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Super Admin}
+
+  app:
+    <<: *app-image
+    restart: unless-stopped
+    command: ["node_modules/.bin/next", "start"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *db-connection
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Define BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
       REPORT_TZ: ${REPORT_TZ:-UTC}
       LEASE_MINUTES: ${LEASE_MINUTES:-30}
@@ -33,7 +59,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10

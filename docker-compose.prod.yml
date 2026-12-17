@@ -24,6 +24,14 @@ x-db-env: &db-env
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD (clave fuerte en producción)}
   POSTGRES_DB: ${POSTGRES_DB:-kanban}
 
+x-db-connection: &db-connection
+  # Conserva los caracteres reservados de la contraseña.
+  PGHOST: db
+  PGPORT: "5432"
+  PGUSER: ${POSTGRES_USER:-kanban}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD (clave fuerte en producción)}
+  PGDATABASE: ${POSTGRES_DB:-kanban}
+
 services:
   # Deja la carpeta de archivos con el dueño correcto (la app corre sin privilegios).
   perms:
@@ -35,30 +43,39 @@ services:
     volumes:
       - ${DATA_ROOT:-/opt/GORESAMSUITE/calibre}/archivos:/app/data/uploads
 
+  migrate:
+    image: calibre-app:latest
+    build: *app-build
+    restart: "no"
+    command: ["sh", "-c", "node scripts/migrate.mjs && exec node scripts/seed.mjs"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *db-connection
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Super Admin}
+
   app:
     image: calibre-app:latest
     build: *app-build
     restart: unless-stopped
+    command: ["node_modules/.bin/next", "start"]
     depends_on:
       db:
         condition: service_healthy
       perms:
         condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
     environment:
-      # Usa la conexión interna de Compose, no una DATABASE_URL de desarrollo.
-      # Las credenciales separadas conservan los caracteres reservados de la contraseña.
-      DATABASE_URL: ""
-      PGHOST: db
-      PGPORT: "5432"
-      PGUSER: ${POSTGRES_USER:-kanban}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD (clave fuerte en producción)}
-      PGDATABASE: ${POSTGRES_DB:-kanban}
+      <<: *db-connection
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Define BETTER_AUTH_SECRET}
       # Solo el origen, SIN ruta (p. ej. https://prueba.regionsanmartin.gob.pe). La ruta va en BASE_PATH.
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Define BETTER_AUTH_URL (solo el origen, sin ruta, p. ej. https://calibre.midominio.com)}
-      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
-      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Super Admin}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
       REPORT_TZ: ${REPORT_TZ:-America/Lima}
       LEASE_MINUTES: ${LEASE_MINUTES:-30}
@@ -79,7 +96,7 @@ services:
     volumes:
       - ${DATA_ROOT:-/opt/GORESAMSUITE/calibre}/db:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10

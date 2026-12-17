@@ -19,6 +19,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const primary = [
     { href: "/", label: "Panel" },
     { href: "/projects", label: "Proyectos" },
+    { href: "/agenda", label: "Agenda" },
     { href: "/agents", label: "Agentes" },
     { href: "/reports", label: "Reportes" },
     ...(can.supervise(actor) ? [{ href: "/supervision", label: "Supervisión" }] : []),

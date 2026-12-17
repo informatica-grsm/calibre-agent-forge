@@ -50,7 +50,7 @@ Organiza proyectos, asigna tareas y sigue el trabajo en tiempo real. Los agentes
    docker compose logs -f app
    ```
 
-4. Abre [http://localhost:3000](http://localhost:3000). El contenedor aplica las migraciones y crea el primer Super Admin si la base de datos no tiene usuarios. Entra con el correo y la contraseña temporal de `SEED_ADMIN_*` y cambia la contraseña.
+4. Abre [http://localhost:3000](http://localhost:3000). El servicio `migrate` espera a PostgreSQL, aplica las migraciones pendientes y crea el primer Super Admin si la base de datos no tiene usuarios. Compose arranca `app` cuando `migrate` termina correctamente. Entra con el correo y la contraseña temporal de `SEED_ADMIN_*` y cambia la contraseña.
 
 `docker compose down` detiene la instalación sin eliminar los volúmenes. **No añadas `-v`** si quieres conservar la base de datos y las evidencias. Si el puerto 3000 está ocupado, ajusta tanto `APP_PORT` como `BETTER_AUTH_URL` (por ejemplo, `3001` y `http://localhost:3001`).
 
@@ -147,7 +147,9 @@ Usa [`docker-compose.prod.yml`](docker-compose.prod.yml) y [`.env.production.exa
 1. En Dokploy crea un servicio **Compose**, selecciona el repositorio y configura `./docker-compose.prod.yml` como **Compose Path**. En otro entorno, usa ese mismo archivo y un proxy que alcance al servicio `app` en el puerto 3000.
 2. Define las variables del ejemplo de producción en el entorno del servicio. Sustituye todos los valores de ejemplo, especialmente la clave de PostgreSQL, el secreto de autenticación y las credenciales temporales del Super Admin.
 3. Configura el dominio con HTTPS y envíalo al servicio `app:3000`. Si usas una subruta, configura el mismo prefijo en el proxy y **conserva ese prefijo** al reenviar peticiones, incluidas las de autenticación, MCP y eventos en tiempo real.
-4. Despliega. La aplicación aplica las migraciones y, si corresponde, crea el Super Admin. Comprueba `/api/health` bajo el prefijo configurado y verifica que puedes iniciar sesión.
+4. Despliega. `perms` prepara el directorio de archivos y `migrate` aplica las migraciones pendientes y, si corresponde, crea el Super Admin. La app arranca cuando los dos servicios terminan correctamente. Comprueba `/api/health` bajo el prefijo configurado y verifica que puedes iniciar sesión.
+
+Drizzle registra las migraciones aplicadas en la base persistente. Si Compose vuelve a ejecutar `migrate`, se aplican únicamente las pendientes. Reiniciar `app` solo arranca el servidor. Si falla la migración, revisa `docker compose -f docker-compose.prod.yml logs migrate`.
 
 | Variable | Uso |
 | --- | --- |
