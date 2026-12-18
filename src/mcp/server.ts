@@ -6,8 +6,9 @@ import { db } from "@/db";
 import { activities, activityAssignees, columns, EVIDENCE_TYPES, events, idempotencyKeys, PHASES, PRIORITIES, projects, runs, user, type Phase } from "@/db/schema";
 import { listProjects, createActivity, createProject, createSubtask, deleteActivity, getBoard, setActivityDueDate, updateActivity } from "@/core/board";
 import { DomainError, isAdminOrAbove, isAdminOrQA, seesEverything } from "@/core/permissions";
+import { runLeaseExpired } from "@/core/leases";
 import type { AgentContext } from "@/core/tokens";
-import { addComment, addEvidence, endSession, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, reorderActivity, startSession, transition } from "@/core/workflow";
+import { addComment, addEvidence, endSession, expireLeases, getActivityDetail, heartbeat, LEASE_MINUTES, phaseColumn, reorderActivity, startSession, transition } from "@/core/workflow";
 
 /**
  * Servidor MCP. Se crea uno por petición (modo sin estado), ligado al token del agente:
@@ -176,6 +177,7 @@ export function buildMcpServer(ctx: AgentContext) {
     {
       instructions:
         "Tablero Kanban para agentes. Flujo: whoami → get_next_activity → claim_activity → (heartbeat cada pocos minutos) → upload_evidence → submit_for_review. " +
+        "Una reserva vencida deja de ser una ejecución activa. Ante LEASE_EXPIRED, sigue next_step y vuelve a reservar antes de continuar. " +
         "Usa referencias legibles como WEB-12. Si un error trae next_step, haz eso a continuación. Usa el prompt work_on_next_task para instrucciones completas. " +
         "Si whoami indica rol QA: puedes crear y editar actividades, mover, comentar, evidenciar y devolver (review_activity reject) cualquier actividad, pero no aprobar ni eliminar; para probar sin mover la tarjeta usa start_session con kind qa. " +
         "Elimina actividades solo ante una instrucción explícita: delete_activity es irreversible, requiere Admin o Super Admin y registra cada actividad eliminada, incluso subtareas, con datos del actor y de la actividad.",
@@ -292,15 +294,16 @@ export function buildMcpServer(ctx: AgentContext) {
     {
       title: "Siguiente actividad",
       description:
-        "Sugiere la siguiente actividad a trabajar. Primero devuelve la que ya tienes en Proceso (p. ej. devuelta para corregir); si no hay, la disponible de mayor prioridad. No la toma: después llama a claim_activity.",
+        "Sugiere la siguiente actividad a trabajar después de recuperar las reservas vencidas. Primero devuelve tu ejecución vigente en Proceso (p. ej. devuelta para corregir); si no hay, la disponible de mayor prioridad. No la toma: después llama a claim_activity.",
       scope: "read",
-      readOnly: true,
       input: { project: z.string().optional().describe("Clave del proyecto para limitar la búsqueda") },
     },
     async (a) => {
       const p = a.project ? await resolveProject(ctx, a.project) : null;
+      // Completa el mantenimiento pendiente antes de ofrecer trabajo disponible.
+      await expireLeases();
       // 1) Trabajo en curso de este agente (o devuelto a Proceso)
-      const conds = [...visibleFilter(ctx), eq(columns.phase, "PROCESO"), eq(runs.status, "running"), eq(runs.agentId, ctx.agent.id)];
+      const conds = [...visibleFilter(ctx), eq(columns.phase, "PROCESO"), eq(runs.status, "running"), eq(runs.agentId, ctx.agent.id), sql`not (${runLeaseExpired()})`];
       if (p) conds.push(eq(activities.projectId, p.id));
       const [mine] = await db
         .select(activityRow)
@@ -362,7 +365,7 @@ export function buildMcpServer(ctx: AgentContext) {
     "heartbeat",
     {
       title: "Latido",
-      description: `Renueva la reserva (${LEASE_MINUTES} min) de tu ejecución (PROCESO) o de tu sesión de revisión/QA (INICIO, REVISION) e informa progreso. Llámala cada pocos minutos mientras trabajas. Si dejas de hacerlo, una ejecución en PROCESO vuelve a INICIO y una sesión de revisión/QA se cierra sin mover la actividad.`,
+      description: `Renueva la reserva (${LEASE_MINUTES} min) de tu ejecución (PROCESO) o de tu sesión de revisión/QA (INICIO, REVISION) e informa progreso. Llámala antes del vencimiento, incluso si el avance no cambia. Una reserva vencida responde LEASE_EXPIRED. Si dejas de hacerlo, una ejecución en PROCESO vuelve a INICIO y una sesión de revisión/QA se cierra sin mover la actividad.`,
       scope: "work",
       input: {
         activity: z.string().describe(ACTIVITY_REF),
@@ -842,11 +845,12 @@ export function buildMcpServer(ctx: AgentContext) {
 2. get_next_activity${project ? ` con project=${project}` : ""}. Si devuelve null, informa de que no hay trabajo y termina.
 3. Si la razón es "available": claim_activity con su referencia (indica tu modelo). Si falla con ALREADY_CLAIMED, vuelve al paso 2.
 4. get_activity: lee la descripción y los CRITERIOS DE ACEPTACIÓN. Si fue devuelta, el último comentario "rejection" explica qué corregir.
-5. Trabaja. Cada ~${Math.max(1, Math.floor(LEASE_MINUTES / 3))} minutos llama a heartbeat con progress y una nota breve; si no, la reserva (${LEASE_MINUTES} min) vence y la actividad vuelve a INICIO.
+5. Trabaja. Aunque el progreso no cambie, cada ~${Math.max(1, Math.floor(LEASE_MINUTES / 3))} minutos llama a heartbeat con progress y una nota breve; si no, la reserva (${LEASE_MINUTES} min) vence y la actividad vuelve a INICIO.
 6. Si la tarea es grande, divídela con create_subtask. Si te bloqueas o falta información, usa add_comment; si no puedes continuar, release_activity con el motivo.
 7. Sube evidencias verificables con upload_evidence: salida de tests (test), logs (log), enlace al PR (pr), capturas (image).
 8. submit_for_review con un resumen claro (qué hiciste, cómo lo verificaste, qué queda) y, si los conoces, tokens_in, tokens_out y cost_usd.
 9. Nunca intentes aprobar tu propio trabajo. Usa idempotency_key en las acciones para poder reintentar sin duplicar.
+Si recibes LEASE_EXPIRED, detén el trabajo de esa ejecución y sigue next_step antes de continuar. Si vence una sesión de revisión o QA, la tarjeta conserva su fase. Antes de seguir una actividad recuperada, tómala o abre una nueva sesión según su fase.
 Si una herramienta devuelve un error con next_step, haz eso a continuación.`,
           },
         },
@@ -888,10 +892,12 @@ async function activityDoc(ctx: AgentContext, id: string) {
           model: d.activeRun.model,
           startedAt: d.activeRun.startedAt,
           leaseExpiresAt: run?.leaseExpiresAt ?? null,
+          heartbeatAt: d.activeRun.heartbeatAt,
           progress: run?.progress ?? null,
           progressNote: run?.progressNote ?? null,
         }
       : null,
+    leaseExpired: d.runs.some((r) => r.status === "running" && r.leaseExpired),
     evidences: d.evidences.map((e) => ({
       id: e.id,
       type: e.type,

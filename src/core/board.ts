@@ -20,6 +20,8 @@ import {
 } from "@/db/schema";
 import { assert, can, DomainError, isAdminOrQA, seesEverything, type Actor } from "./permissions";
 
+import { runLeaseExpired } from "./leases";
+
 /* ───────────────────────── Lectura ───────────────────────── */
 
 /** Subconsulta: ids de actividades donde el usuario es uno de los asignados. */
@@ -145,7 +147,7 @@ export async function getBoard(actor: Actor, projectId: string) {
         .select({ activityId: runs.activityId, kind: runs.kind, agentName: agents.name, startedAt: runs.startedAt, progress: runs.progress, progressNote: runs.progressNote, heartbeatAt: runs.heartbeatAt })
         .from(runs)
         .leftJoin(agents, eq(agents.id, runs.agentId))
-        .where(and(inArray(runs.activityId, ids), eq(runs.status, "running")))
+        .where(and(inArray(runs.activityId, ids), eq(runs.status, "running"), sql`not (${runLeaseExpired()})`))
     : [];
   const evCounts = ids.length
     ? await db
@@ -536,7 +538,7 @@ export async function listProjectsOverview(actor: Actor) {
     db
       .select({
         projectId: activities.projectId,
-        running: sql<number>`count(distinct ${runs.activityId}) filter (where ${runs.status} = 'running')::int`,
+        running: sql<number>`count(distinct ${runs.activityId}) filter (where ${runs.status} = 'running' and ${runs.agentId} is not null and not (${runLeaseExpired()}))::int`,
         overdue: sql<number>`count(distinct ${activities.id}) filter (where ${activities.dueAt} < now() and ${columns.phase} <> 'FIN')::int`,
         returned: sql<number>`count(distinct ${activities.id}) filter (where ${activities.rejectCount} > 0 and ${columns.phase} <> 'FIN')::int`,
         mine: sql<number>`count(distinct ${activities.id}) filter (where ${activities.id} in (select ${activityAssignees.activityId} from ${activityAssignees} where ${activityAssignees.userId} = ${actor.id}) and ${columns.phase} <> 'FIN')::int`,

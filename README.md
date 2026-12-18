@@ -136,7 +136,7 @@ La variable debe estar disponible para el proceso que inicia Codex. Para Claude 
 | **Revisar o probar** | `start_session` con tipo `review` o `qa`, `heartbeat` y `end_session`. No cambia la fase de la tarjeta. `review_activity` aprueba o devuelve según el rol. |
 | **Consultar y administrar** | `list_projects`, `list_activities`, `list_columns`, `list_users`, `get_report`, `create_project`, `create_activity`, `update_activity`, `create_subtask`, `move_activity`, `set_due_date` y `delete_activity`, según permisos. |
 
-El servidor publica el prompt `work_on_next_task` y recursos como `activity://WEB-12` y `project://WEB/board`. La reserva predeterminada dura **30 minutos** sin latidos: al vencer, una actividad tomada vuelve a Inicio; una sesión de revisión o QA se cierra sin moverla. Envía un latido aproximadamente cada 10 minutos. Si hay un error con `next_step`, sigue la indicación. En un reintento, reutiliza la misma `idempotency_key` cuando la operación la admita.
+El servidor publica el prompt `work_on_next_task` y recursos como `activity://WEB-12` y `project://WEB/board`. La reserva de cualquier ejecución con agente, incluida la iniciada desde la web, dura por defecto **30 minutos** sin latidos: al vencer, una actividad tomada vuelve a Inicio; una sesión de revisión o QA se cierra sin moverla. Envía un latido aproximadamente cada 10 minutos aunque el progreso no cambie. get_next_activity recupera reservas vencidas antes de ofrecer trabajo. Ante LEASE_EXPIRED, sigue next_step y vuelve a reservar antes de continuar. Si hay un error con `next_step`, sigue la indicación. En un reintento, reutiliza la misma `idempotency_key` cuando la operación la admita.
 
 ## Despliegue en producción
 
