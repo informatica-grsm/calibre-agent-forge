@@ -126,6 +126,31 @@ test("work sessions show on any column of a phase without moving the activity", 
     assert.equal((await running(sessionOnly.id)).length, 0);
     assert.equal(await columnOf(sessionOnly.id), revision.id, "review session expiry must not move the activity");
     assert.equal(await columnOf(start.id), inicio.id, "work run expiry still releases to INICIO");
+    // Una devolución conserva la caducidad MCP, incluso cuando la devuelve una persona.
+    const returned = await make(revision.id, 6);
+    await db.insert(runs).values({
+      activityId: returned.id, userId: admin.id, agentId: agent.id,
+      status: "submitted", leaseExpiresAt: new Date(), endedAt: new Date(),
+    });
+    await transition(admin, returned.id, { toColumnId: proceso.id, index: 0, reason: "Corregir" });
+    const [correction] = await running(returned.id);
+    assert.ok(correction.leaseExpiresAt && correction.leaseExpiresAt.getTime() > Date.now());
+    const old = new Date(Date.now() - 86400000);
+    await db.update(runs).set({ leaseExpiresAt: null, startedAt: old }).where(eq(runs.id, correction.id));
+    const manual = await make(inicio.id, 7);
+    await transition(admin, manual.id, { toColumnId: proceso.id, index: 0, agentId: agent.id });
+    await db.update(runs).set({ startedAt: old }).where(eq(runs.activityId, manual.id));
+    const counts = await Promise.all([expireLeases(), expireLeases()]);
+    assert.equal(counts[0] + counts[1], 1);
+    assert.equal(await columnOf(returned.id), inicio.id);
+    assert.equal((await running(manual.id)).length, 1);
+
+    const renewed = await make(inicio.id, 8);
+    await transition(admin, renewed.id, { toColumnId: proceso.id, index: 0 }, "mcp", agent.id);
+    await db.update(runs).set({ leaseExpiresAt: old }).where(eq(runs.activityId, renewed.id));
+    await heartbeat(admin, renewed.id, agent.id, { progress: 50 });
+    assert.equal(await expireLeases(), 0);
+    assert.equal((await running(renewed.id)).length, 1);
     t.diagnostic("All work-session assertions passed");
   } catch (error) {
     t.diagnostic(`Fixture failed: ${String(error)}`);

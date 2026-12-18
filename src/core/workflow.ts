@@ -300,6 +300,7 @@ export async function transition(actor: Actor, activityId: string, raw: Transiti
               null,
             agentId: run?.agentId ?? null,
             model: run?.model ?? null,
+            leaseExpiresAt: run?.agentId && run.leaseExpiresAt ? leaseUntil() : null,
           })
           .returning();
         payload.newRunId = next.id;
@@ -350,6 +351,7 @@ export const heartbeatInput = z.object({
 export async function heartbeat(actor: Actor, activityId: string, agentId: string, raw: z.input<typeof heartbeatInput>) {
   const input = heartbeatInput.parse(raw);
   return db.transaction(async (tx) => {
+    await tx.select({ id: activities.id }).from(activities).where(eq(activities.id, activityId)).for("update");
     const { activity, column } = await loadActivityAccess(actor, activityId, tx);
     if (column.phase === "FIN") throw new DomainError("NOT_IN_PROGRESS", "La actividad ya está terminada", "get_activity");
     const working = column.phase === "PROCESO";
@@ -489,18 +491,38 @@ export async function endSession(actor: Actor, activityId: string, via: Via = "w
  * Se ejecuta periódicamente desde instrumentation.ts.
  */
 export async function expireLeases() {
+  // Antes, una devolución perdía la reserva del envío MCP. El evento enlaza
+  // ambas ejecuciones y permite distinguirlas de asignaciones manuales.
+  const overdue = sql`(
+    ${runs.leaseExpiresAt} <= now() or (
+      ${runs.leaseExpiresAt} is null and ${runs.agentId} is not null
+      and ${runs.kind} = 'work'
+      and coalesce(${runs.heartbeatAt}, ${runs.startedAt}) <= now() - ${LEASE_MINUTES} * interval '1 minute'
+      and exists (
+        select 1 from ${events} e
+        join ${runs} previous on previous.id::text = e.payload->>'runId'
+        where e.activity_id = ${runs.activityId} and e.type = 'activity.reject'
+          and e.payload->>'newRunId' = ${runs.id}::text
+          and previous.activity_id = ${runs.activityId} and previous.lease_expires_at is not null
+      )
+    )
+  )`;
   const expired = await db
-    .select({ runId: runs.id, activityId: runs.activityId, agentId: runs.agentId, userId: runs.userId, kind: runs.kind })
+    .select({ runId: runs.id, activityId: runs.activityId })
     .from(runs)
-    .where(and(eq(runs.status, "running"), sql`${runs.leaseExpiresAt} < now()`));
+    .where(and(eq(runs.status, "running"), overdue));
+  let released = 0;
   for (const r of expired) {
-    await db.transaction(async (tx) => {
+    const changed = await db.transaction(async (tx) => {
       const [locked] = await tx.select().from(activities).where(eq(activities.id, r.activityId)).for("update");
-      const [run] = await tx.select().from(runs).where(eq(runs.id, r.runId));
-      if (!locked || !run || run.status !== "running") return;
+      if (!locked) return false;
+      const [run] = await tx.update(runs)
+        .set({ status: "released", endedAt: new Date(), leaseExpiresAt: null })
+        .where(and(eq(runs.id, r.runId), eq(runs.status, "running"), overdue))
+        .returning();
+      if (!run) return false;
       if (run.kind !== "work") {
         // Sesión de revisión/QA: se cierra sin mover la actividad.
-        await tx.update(runs).set({ status: "released", endedAt: new Date(), leaseExpiresAt: null }).where(eq(runs.id, run.id));
         await tx.insert(events).values({
           projectId: locked.projectId,
           activityId: locked.id,
@@ -509,11 +531,11 @@ export async function expireLeases() {
           type: "activity.session_ended",
           payload: { runId: run.id, kind: run.kind, reason: "lease_expired" },
         });
-        return;
+        return true;
       }
       const [from] = await tx.select().from(columns).where(eq(columns.id, locked.columnId));
+      if (from.phase !== "PROCESO") return true;
       const to = await phaseColumn(locked.projectId, "INICIO", tx);
-      await tx.update(runs).set({ status: "released", endedAt: new Date(), leaseExpiresAt: null }).where(eq(runs.id, run.id));
       const body = `Reserva vencida: el agente dejó de enviar heartbeat durante más de ${LEASE_MINUTES} min. La actividad vuelve a Inicio.`;
       await tx.insert(comments).values({ activityId: locked.id, authorAgentId: run.agentId, kind: "release", body });
       await placeInColumn(tx, locked.id, to.id, 0);
@@ -529,9 +551,14 @@ export async function expireLeases() {
         toPhase: to.phase,
         payload: { runId: run.id, reason: "lease_expired" },
       });
+      return true;
+    }).catch((error) => {
+      console.error("[lease] Error al liberar ejecución", r.runId, error);
+      return false;
     });
+    if (changed) released++;
   }
-  return expired.length;
+  return released;
 }
 
 /* ───────────────────────── Comentarios ───────────────────────── */
