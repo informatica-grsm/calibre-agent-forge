@@ -322,8 +322,8 @@ export function ActivityPanel({
                     <span className="font-medium">{r.agentName ?? "Trabajo humano"}</span>
                     {r.agentKind && <span className="engraved">{r.agentKind}</span>}
                     {r.model && <span className="font-mono text-xs text-ink-3">{r.model}</span>}
-                    <span className="ml-auto text-xs" style={{ color: RUN_STATUS[r.status].color }}>
-                      ● {RUN_STATUS[r.status].label}
+                    <span className="ml-auto text-xs" style={{ color: r.status === "running" && r.leaseExpired ? "var(--warn)" : RUN_STATUS[r.status].color }}>
+                      ● {r.status === "running" && r.leaseExpired ? "Reserva vencida" : RUN_STATUS[r.status].label}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-ink-3" suppressHydrationWarning>

@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { activities, activityAssignees, agents, columns, events, projects, runs, user } from "@/db/schema";
 import { assert, can, seesEverything, type Actor } from "./permissions";
 import type { LiveEvent } from "./realtime";
+import { runLeaseExpired } from "./leases";
 
 /** Horas sin movimiento en Proceso para considerar una actividad atascada. */
 const STUCK_HOURS = Number(process.env.STUCK_HOURS ?? 24);
@@ -86,7 +87,7 @@ export async function getDashboard(actor: Actor) {
       .innerJoin(projects, eq(projects.id, activities.projectId))
       .leftJoin(agents, eq(agents.id, runs.agentId))
       .leftJoin(user, eq(user.id, runs.userId))
-      .where(and(where, eq(runs.status, "running")))
+      .where(and(where, eq(runs.status, "running"), sql`not (${runLeaseExpired()})`))
       .orderBy(asc(runs.startedAt))
       .limit(20),
 
@@ -154,7 +155,7 @@ export async function listMyRunning(actor: Actor) {
     .innerJoin(activities, eq(activities.id, runs.activityId))
     .innerJoin(columns, eq(columns.id, activities.columnId))
     .innerJoin(projects, eq(projects.id, activities.projectId))
-    .where(and(visibleActivities(actor), eq(runs.status, "running"), eq(runs.userId, actor.id)))
+    .where(and(visibleActivities(actor), eq(runs.status, "running"), eq(runs.userId, actor.id), sql`not (${runLeaseExpired()})`))
     .orderBy(asc(runs.startedAt))
     .limit(20);
 }
@@ -208,7 +209,6 @@ const SUPERVISION_STATE_ORDER: Record<SupervisionState, number> = {
 export async function getSupervision(actor: Actor): Promise<SupervisionRow[]> {
   assert(can.supervise(actor), "Solo los roles de supervisión pueden ver este tablero");
   const where = visibleActivities(actor);
-  const now = new Date();
 
   const runSelect = {
     id: activities.id,
@@ -224,7 +224,7 @@ export async function getSupervision(actor: Actor): Promise<SupervisionRow[]> {
     progress: runs.progress,
     progressNote: runs.progressNote,
     startedAt: runs.startedAt,
-    leaseExpiresAt: runs.leaseExpiresAt,
+    leaseExpired: runLeaseExpired(),
     heartbeatAt: runs.heartbeatAt,
   };
   const runFrom = () =>
@@ -271,7 +271,7 @@ export async function getSupervision(actor: Actor): Promise<SupervisionRow[]> {
 
   type RunRow = (typeof runningRuns)[number];
   const fromRunning = (r: RunRow) => ({
-    state: (r.leaseExpiresAt && r.leaseExpiresAt.getTime() <= now.getTime() ? "vencida" : "trabajando") as SupervisionState,
+    state: (r.leaseExpired ? "vencida" : "trabajando") as SupervisionState,
     activity: toSupervisionActivity(r),
     progress: r.progress,
     note: r.progressNote,

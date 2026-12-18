@@ -285,7 +285,7 @@ export const runs = pgTable(
     costUsd: numeric("cost_usd", { precision: 12, scale: 4 }),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
-    /** Reserva (lease) de agentes MCP: si vence sin heartbeat, la actividad se libera sola. Null = sin caducidad (trabajo humano). */
+    /** Reserva del agente: si vence sin heartbeat, la actividad se libera sola. El trabajo humano no tiene caducidad. */
     leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
     heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
     /** Progreso informado por el agente (0-100) y nota breve. */

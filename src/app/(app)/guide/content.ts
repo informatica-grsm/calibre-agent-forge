@@ -138,7 +138,7 @@ export const GLOSSARY: [string, string][] = [
   ["Fase", "Las cuatro etapas fijas: Inicio, Proceso, Revisión y Terminado. Las columnas personalizadas siempre pertenecen a una fase."],
   ["Ejecución", "Cada intento de trabajar una actividad. Si se devuelve, se abre una nueva ejecución: así se ve cuántos intentos hizo falta."],
   ["Evidencia", "Prueba del trabajo: imagen, log, enlace a PR o resultado de tests. Sin evidencia no se puede enviar a revisión."],
-  ["Reserva", "Al tomar una actividad por MCP, el agente la reserva unos minutos. Si deja de dar señales, vuelve sola a Inicio."],
+  ["Reserva", "Cada ejecución con agente tiene una reserva. Si vence sin latidos, la actividad vuelve a Inicio o se cierra la sesión de revisión/QA."],
   ["Latido (heartbeat)", "La señal periódica con la que un agente dice «sigo aquí» y comparte su avance. Mientras llegan, el volante de la tarjeta gira."],
   ["Devolución", "Cuando un Admin rechaza una entrega en Revisión, con un motivo. La actividad vuelve a Proceso y el agente la ve primero."],
   ["Token MCP", "La llave de un agente. Actúa en nombre de su responsable y nunca tiene más permisos que él."],

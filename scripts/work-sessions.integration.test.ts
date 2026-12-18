@@ -138,19 +138,80 @@ test("work sessions show on any column of a phase without moving the activity", 
     const old = new Date(Date.now() - 86400000);
     await db.update(runs).set({ leaseExpiresAt: null, startedAt: old }).where(eq(runs.id, correction.id));
     const manual = await make(inicio.id, 7);
-    await transition(admin, manual.id, { toColumnId: proceso.id, index: 0, agentId: agent.id });
+    await transition(admin, manual.id, { toColumnId: proceso.id, index: 0 });
     await db.update(runs).set({ startedAt: old }).where(eq(runs.activityId, manual.id));
+    const webAgent = await make(inicio.id, 9);
+    await transition(admin, webAgent.id, { toColumnId: proceso.id, index: 0, agentId: agent.id });
+    assert.ok((await running(webAgent.id))[0].leaseExpiresAt);
+    await db.update(runs).set({ leaseExpiresAt: null, heartbeatAt: null, startedAt: old }).where(eq(runs.activityId, webAgent.id));
+    const webQA = await make(revision.id, 10);
+    await startSession(admin, webQA.id, { kind: "qa", agentId: agent.id });
+    assert.ok((await running(webQA.id))[0].leaseExpiresAt);
+    await db.update(runs).set({ leaseExpiresAt: null, heartbeatAt: null, startedAt: old }).where(eq(runs.activityId, webQA.id));
+
+    const { getDashboard, listMyRunning } = await import("../src/core/dashboard");
+    const { listProjectsOverview } = await import("../src/core/board");
+    const overview = await listProjectsOverview(admin);
+    assert.equal(overview.find((p) => p.id === project.id)?.running, 0, "Manually worked and expired tasks must not count as working agents");
+    const dashboard = await getDashboard(admin);
+    assert.ok(dashboard.running.some((r) => r.id === manual.id));
+    for (const abandoned of [returned, webAgent, webQA]) {
+      assert.ok(!dashboard.running.some((r) => r.id === abandoned.id));
+      assert.ok(!(await listMyRunning(admin)).some((r) => r.id === abandoned.id));
+    }
     const counts = await Promise.all([expireLeases(), expireLeases()]);
-    assert.equal(counts[0] + counts[1], 1);
+    assert.equal(counts[0] + counts[1], 3);
+    assert.equal(await columnOf(webAgent.id), inicio.id);
+    assert.equal(await columnOf(webQA.id), revision.id);
+    assert.equal((await running(webQA.id)).length, 0);
     assert.equal(await columnOf(returned.id), inicio.id);
     assert.equal((await running(manual.id)).length, 1);
 
     const renewed = await make(inicio.id, 8);
     await transition(admin, renewed.id, { toColumnId: proceso.id, index: 0 }, "mcp", agent.id);
-    await db.update(runs).set({ leaseExpiresAt: old }).where(eq(runs.activityId, renewed.id));
     await heartbeat(admin, renewed.id, agent.id, { progress: 50 });
     assert.equal(await expireLeases(), 0);
     assert.equal((await running(renewed.id)).length, 1);
+    assert.equal((await listProjectsOverview(admin)).find((p) => p.id === project.id)?.running, 1);
+    await db.update(runs).set({ leaseExpiresAt: old }).where(eq(runs.activityId, renewed.id));
+
+    // El cliente MCP observa el vencimiento y recupera trabajo sin esperar al barrido periódico.
+    const { buildMcpServer } = await import("../src/mcp/server");
+    const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+    const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+    const server = buildMcpServer({
+      tokenId: randomUUID(), scopes: ["read", "work"], projectIds: [project.id],
+      agent: { id: agent.id, name: agent.name, kind: agent.kind, defaultModel: agent.defaultModel },
+      actor: admin,
+    });
+    const client = new Client({ name: "lease-test", version: "1.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const result = await client.callTool({ name, arguments: args });
+        const content = result.content;
+        assert.ok(Array.isArray(content) && content[0]?.type === "text");
+        return { result, data: JSON.parse(content[0].text) };
+      };
+      const detail = await call("get_activity", { activity: "SES-8" });
+      assert.equal(detail.data.activeRun, null);
+      assert.equal(detail.data.leaseExpired, true);
+      const late = await call("heartbeat", { activity: "SES-8", progress: 60 });
+      assert.equal(late.result.isError, true);
+      assert.equal(late.data.error, "LEASE_EXPIRED");
+      assert.equal(late.data.next_step, "get_next_activity");
+      await assert.rejects(transition(admin, renewed.id, { toColumnId: revision.id, index: 0, summary: "Late" }, "mcp", agent.id), { code: "LEASE_EXPIRED" });
+      const next = await call("get_next_activity", { project: "SES" });
+      assert.ok(!next.result.isError);
+      assert.equal(await columnOf(renewed.id), inicio.id);
+      assert.equal((await running(renewed.id)).length, 0);
+      assert.ok(next.data.reason !== "already_in_progress");
+    } finally {
+      await client.close();
+      await server.close();
+    }
     t.diagnostic("All work-session assertions passed");
   } catch (error) {
     t.diagnostic(`Fixture failed: ${String(error)}`);

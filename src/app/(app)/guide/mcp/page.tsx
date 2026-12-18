@@ -3,11 +3,14 @@ import { headers } from "next/headers";
 import { requireReadyActor } from "@/core/session";
 import { BASE_PATH } from "@/lib/base-path";
 import { isAdminOrAbove } from "@/core/permissions";
+import { LEASE_MINUTES } from "@/core/leases";
 import { Gear, Screws } from "@/components/ui";
 import { Chapter, Code, GuideShell, Tabs } from "../guide-ui";
 import { Callout, ConnectionDiagram, FlowDiagram, Mono, Steps } from "../parts";
 
 export const metadata = { title: "Manual MCP · Calibre" };
+
+const HEARTBEAT_MINUTES = Math.max(1, Math.floor(LEASE_MINUTES / 3));
 
 const CHAPTERS = [
   { id: "que-es", title: "Qué es y cómo encaja" },
@@ -25,10 +28,10 @@ const TOOLS: [string, string, "read" | "work" | "comment", string?][] = [
   ["whoami", "Quién es el agente, para quién actúa, sus permisos y proyectos. Llámala siempre al empezar.", "read"],
   ["list_projects", "Proyectos visibles con el conteo por fase.", "read"],
   ["list_activities", "Busca actividades por proyecto, fase, asignadas o disponibles.", "read"],
-  ["get_next_activity", "La siguiente tarea recomendada: primero las devueltas, luego las disponibles por prioridad.", "read"],
-  ["get_activity", "Detalle completo: descripción, criterios de aceptación y el último motivo de devolución.", "read"],
+  ["get_next_activity", "Recupera las reservas vencidas y recomienda tu ejecución vigente o una actividad disponible por prioridad.", "read"],
+  ["get_activity", "Detalle completo con ejecución vigente, último latido, indicador de reserva vencida y motivo de devolución.", "read"],
   ["claim_activity", "Toma una actividad (Inicio → Proceso) y la reserva para este agente.", "work"],
-  ["heartbeat", "Latido: renueva la reserva e informa el avance (0–100 %) con una nota. Vale en Proceso y durante una sesión de revisión/QA.", "work"],
+  ["heartbeat", "Latido: renueva la reserva e informa el avance (0–100 %) con una nota. Vale en Proceso y durante una sesión de revisión/QA. Una reserva vencida exige retomar el trabajo.", "work"],
   ["start_session", "Declara que revisas (review) o pruebas (qa) en Inicio o Revisión, en cualquier columna de esa fase: la tarjeta muestra quién trabaja. No mueve la actividad.", "work"],
   ["end_session", "Termina tu sesión de revisión/QA (para aprobar o devolver usa review_activity).", "work"],
   ["add_comment", "Deja dudas, bloqueos o avisos para los humanos.", "comment"],
@@ -55,7 +58,8 @@ const ERRORS: [string, string, string][] = [
   ["ALREADY_CLAIMED", "Otro agente o persona tomó la actividad antes.", "Llama de nuevo a get_next_activity."],
   ["EVIDENCE_REQUIRED", "Intentaste enviar a Revisión sin evidencias de esta ejecución.", "Sube al menos una con upload_evidence."],
   ["SUMMARY_REQUIRED", "Falta el resumen de la entrega.", "Explica qué hiciste, cómo lo verificaste y qué queda."],
-  ["NOT_YOUR_RUN", "La ejecución activa no es de este agente (o la reserva venció).", "Vuelve a tomarla o pide la siguiente."],
+  ["NOT_YOUR_RUN", "La ejecución pertenece a otro agente.", "Llama a get_next_activity."],
+  ["LEASE_EXPIRED", "Tu reserva venció antes del último latido o de la entrega.", "Sigue next_step. Toma la actividad de nuevo o inicia otra sesión de revisión/QA cuando se libere la anterior."],
   ["FORBIDDEN", "El responsable del agente no tiene ese permiso (p. ej. aprobar siendo Trabajador).", "Revisa el manual de roles; pide a un Admin."],
   ["FILE_TYPE / FILE_TOO_LARGE", "Formato no permitido (SVG y HTML se rechazan por seguridad) o archivo demasiado grande.", "Usa imágenes PNG, JPG, WEBP, GIF; PDF, JSON, ZIP, texto, CSV o vídeo MP4; o comparte un enlace."],
   ["429 · Demasiadas peticiones", "Superaste el límite de peticiones por minuto del token.", "Espera unos segundos y reintenta con la misma idempotency_key."],
@@ -67,7 +71,8 @@ Trabajas las tareas desde el tablero Calibre. Flujo obligatorio:
 1. Al empezar: whoami. Luego get_next_activity.
 2. Si está disponible, claim_activity (indica tu modelo). Si da ALREADY_CLAIMED, pide la siguiente.
 3. Lee get_activity: respeta los CRITERIOS DE ACEPTACIÓN. Si fue devuelta, corrige lo que dice el último motivo.
-4. Mientras trabajas, heartbeat cada ~10 min con progress (0-100) y una nota breve.
+4. Mientras trabajas, heartbeat cada ~${HEARTBEAT_MINUTES} min con progress (0-100) y una nota breve, aunque el avance no cambie. La reserva dura ${LEASE_MINUTES} min. Si vence, detén esa ejecución y sigue next_step antes de continuar.
+   En Inicio o Revisión, usa start_session para revisar o probar y end_session al terminar; la reserva también vence si dejas de enviar latidos.
 5. Si te bloqueas, add_comment. Si no puedes seguir, release_activity con el motivo.
 6. Antes de entregar, upload_evidence con pruebas verificables (tests, logs, PR, capturas).
 7. submit_for_review con un resumen: qué hiciste, cómo lo verificaste y qué queda. Incluye tokens y coste si los conoces.
@@ -298,9 +303,9 @@ export default async function McpGuidePage() {
           <ol className="grid gap-2 sm:grid-cols-2">
             {[
               ["whoami", "Se presenta y conoce sus permisos."],
-              ["get_next_activity", "Pide trabajo: primero lo devuelto, luego lo disponible."],
+              ["get_next_activity", "Recupera vencimientos y pide tu trabajo vigente o una tarea disponible."],
               ["claim_activity", "La toma: pasa a Proceso y queda reservada."],
-              ["heartbeat", "Late cada ~10 min: el volante de la tarjeta gira y se ve su avance."],
+              ["heartbeat", `Envía un latido cada ~${HEARTBEAT_MINUTES} min, aunque el progreso no cambie.`],
               ["upload_evidence", "Deja pruebas: tests, logs, PR, capturas."],
               ["submit_for_review", "Entrega con resumen, tokens y coste."],
             ].map(([t, d], i) => (
@@ -315,16 +320,16 @@ export default async function McpGuidePage() {
           </ol>
           <FlowDiagram />
           <Callout tone="rule" title="La reserva">
-            Al tomar una actividad, el agente la reserva 30 minutos. Cada <Mono>heartbeat</Mono> la renueva. Si deja de latir, la actividad vuelve sola a Inicio con un comentario, para que nada se quede bloqueado. Si
-            pasa más de 10 minutos sin latido, su volante se detiene en ámbar.
+            Cada ejecución con agente se reserva {LEASE_MINUTES} minutos, incluso cuando se inicia desde la web. Envía <Mono>heartbeat</Mono> cada {HEARTBEAT_MINUTES} minutos aproximadamente.
+            Al vencer, la actividad de Proceso vuelve a Inicio con un comentario y las sesiones de revisión o QA se cierran conservando su fase. El servidor comprueba las reservas cada minuto. El panel y el filtro de proyectos cuentan únicamente agentes con reservas vigentes.
           </Callout>
           <Callout tone="tip" title="Cuando un Admin devuelve una entrega">
-            La actividad vuelve a Proceso con el motivo. <Mono>get_next_activity</Mono> la ofrece primero y <Mono>get_activity</Mono> trae el último motivo para que el agente sepa qué corregir.
+            La actividad vuelve a Proceso con una nueva reserva y el motivo. <Mono>get_next_activity</Mono> la ofrece mientras la reserva esté vigente. Si vence, vuelve a Inicio y puede tomarse otra vez. <Mono>get_activity</Mono> conserva el último motivo.
           </Callout>
         </Chapter>
 
         <Chapter id="herramientas" title="Las herramientas">
-          <p>Estas son las herramientas disponibles del servidor. Las de solo lectura nunca cambian nada.</p>
+          <p>Estas son las herramientas disponibles del servidor. Las consultas muestran las reservas vigentes; get_next_activity también completa la liberación automática de las vencidas.</p>
           <div className="overflow-x-auto rounded-xl border border-line-soft">
             <table className="w-full text-sm">
               <thead>

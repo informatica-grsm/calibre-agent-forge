@@ -31,12 +31,12 @@ import {
   type Actor,
 } from "./permissions";
 import { removeFile, saveFile } from "./storage";
+import { LEASE_MINUTES, runLeaseExpired } from "./leases";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Via = "web" | "mcp" | "system";
 
-/** Duración de la reserva de un agente MCP; cada heartbeat la renueva. */
-export const LEASE_MINUTES = Number(process.env.LEASE_MINUTES ?? 30);
+export { LEASE_MINUTES } from "./leases";
 const leaseUntil = () => new Date(Date.now() + LEASE_MINUTES * 60_000);
 
 /** Primera columna (por posición) de una fase en un proyecto. */
@@ -239,7 +239,7 @@ export async function transition(actor: Actor, activityId: string, raw: Transiti
           model ??= ag.defaultModel;
           agentName = ag.name;
         }
-        const lease = via === "mcp" ? leaseUntil() : null;
+        const lease = via === "mcp" || input.agentId ? leaseUntil() : null;
         const [run] = await tx
           .insert(runs)
           .values({ activityId, userId: actor.id, agentId: input.agentId ?? null, model, leaseExpiresAt: lease, heartbeatAt: lease ? new Date() : null })
@@ -257,6 +257,8 @@ export async function transition(actor: Actor, activityId: string, raw: Transiti
       case "submit": {
         const run = await activeRunOf(tx, activityId);
         if (!run) throw new DomainError("NO_ACTIVE_RUN", "La actividad no tiene una ejecución en curso", "claim_activity");
+        const [expired] = await tx.select({ id: runs.id }).from(runs).where(and(eq(runs.id, run.id), runLeaseExpired()));
+        if (expired) throw new DomainError("LEASE_EXPIRED", "La reserva venció. Solicita la actividad nuevamente.", "get_next_activity");
         if (!input.summary || input.summary.length < 3)
           throw new DomainError("SUMMARY_REQUIRED", "Escribe un resumen de lo realizado para enviar a Revisión");
         const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(evidences).where(eq(evidences.runId, run.id));
@@ -300,7 +302,7 @@ export async function transition(actor: Actor, activityId: string, raw: Transiti
               null,
             agentId: run?.agentId ?? null,
             model: run?.model ?? null,
-            leaseExpiresAt: run?.agentId && run.leaseExpiresAt ? leaseUntil() : null,
+            leaseExpiresAt: run?.agentId ? leaseUntil() : null,
           })
           .returning();
         payload.newRunId = next.id;
@@ -365,7 +367,7 @@ export async function heartbeat(actor: Actor, activityId: string, agentId: strin
     if (run.agentId && run.agentId !== agentId)
       throw new DomainError("NOT_YOUR_RUN", "La ejecución en curso pertenece a otro agente", "get_next_activity");
     const lease = leaseUntil();
-    await tx
+    const [renewed] = await tx
       .update(runs)
       .set({
         agentId,
@@ -374,7 +376,9 @@ export async function heartbeat(actor: Actor, activityId: string, agentId: strin
         ...(input.progress != null ? { progress: input.progress } : {}),
         ...(input.note ? { progressNote: input.note } : {}),
       })
-      .where(eq(runs.id, run.id));
+      .where(and(eq(runs.id, run.id), sql`not (${runLeaseExpired()})`))
+      .returning({ id: runs.id });
+    if (!renewed) throw new DomainError("LEASE_EXPIRED", "La reserva venció. Solicita la actividad nuevamente.", working ? "get_next_activity" : "get_activity");
     // Solo se registra (y se notifica en vivo) si cambió el porcentaje o la nota.
     if (
       hasProgressChanged(
@@ -436,7 +440,7 @@ export async function startSession(actor: Actor, activityId: string, raw: Sessio
         throw new DomainError("FORBIDDEN", "Solo puedes usar agentes de los que eres responsable");
       agentName = ag.name;
     }
-    const lease = via === "mcp" ? leaseUntil() : null;
+    const lease = via === "mcp" || agentId ? leaseUntil() : null;
     const [run] = await tx
       .insert(runs)
       .values({
@@ -491,22 +495,7 @@ export async function endSession(actor: Actor, activityId: string, via: Via = "w
  * Se ejecuta periódicamente desde instrumentation.ts.
  */
 export async function expireLeases() {
-  // Antes, una devolución perdía la reserva del envío MCP. El evento enlaza
-  // ambas ejecuciones y permite distinguirlas de asignaciones manuales.
-  const overdue = sql`(
-    ${runs.leaseExpiresAt} <= now() or (
-      ${runs.leaseExpiresAt} is null and ${runs.agentId} is not null
-      and ${runs.kind} = 'work'
-      and coalesce(${runs.heartbeatAt}, ${runs.startedAt}) <= now() - ${LEASE_MINUTES} * interval '1 minute'
-      and exists (
-        select 1 from ${events} e
-        join ${runs} previous on previous.id::text = e.payload->>'runId'
-        where e.activity_id = ${runs.activityId} and e.type = 'activity.reject'
-          and e.payload->>'newRunId' = ${runs.id}::text
-          and previous.activity_id = ${runs.activityId} and previous.lease_expires_at is not null
-      )
-    )
-  )`;
+  const overdue = runLeaseExpired();
   const expired = await db
     .select({ runId: runs.id, activityId: runs.activityId })
     .from(runs)
@@ -714,6 +703,7 @@ export async function getActivityDetail(actor: Actor, activityId: string) {
         progressNote: runs.progressNote,
         heartbeatAt: runs.heartbeatAt,
         leaseExpiresAt: runs.leaseExpiresAt,
+        leaseExpired: runLeaseExpired(),
       })
       .from(runs)
       .leftJoin(user, eq(user.id, runs.userId))
@@ -785,7 +775,7 @@ export async function getActivityDetail(actor: Actor, activityId: string) {
       .orderBy(asc(agents.name)),
   ]);
 
-  const activeRun = runRows.find((r) => r.status === "running") ?? null;
+  const activeRun = runRows.find((r) => r.status === "running" && !r.leaseExpired) ?? null;
   return {
     ...access,
     activity: { ...activity, assignees },
